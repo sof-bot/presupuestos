@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Claustro · Presupuestos</title>
 <!--
-  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v1.5
+  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v1.6
   Archivos opcionales (misma carpeta que este index.html):
     assets/logo.svg      → logo para el PDF (si no existe, se usa el texto "claustro")
     assets/logo-ui.svg   → logo para la interfaz (si no existe, se usa texto)
@@ -202,14 +202,17 @@ input[type=checkbox]:checked{background:var(--red);border-color:var(--red)}
 /* ---------- GANTT GRILLA ---------- */
 .paper.gpaper{color:var(--gt);background:var(--gb)}
 .paper.gpaper .pdata{border-left-color:var(--gt)}
-.gx{display:grid;gap:var(--gl);background:var(--gg);border:var(--gl) solid var(--gg);font-size:6.3pt;justify-content:start;width:max-content;max-width:100%}
+.gx{display:grid;gap:var(--gl);background:var(--gg);border:var(--gl) solid var(--gg);font-size:calc(6.3pt * var(--gs));justify-content:start;width:max-content;max-width:100%}
 .gx>div{background:var(--gb);color:var(--gt);min-width:0;position:relative}
 .gx .c{aspect-ratio:1/1}
-.gx .lab{padding:.6mm 2mm;display:flex;flex-direction:column;justify-content:center;line-height:1.15;overflow:hidden}
-.gx .lab b{font-size:6.8pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gx .lab span{opacity:.6;font-size:5.6pt}
+.gx .lab{padding:calc(.6mm * var(--gs)) calc(2mm * var(--gs));display:flex;flex-direction:column;justify-content:center;line-height:1.15;overflow:hidden}
+.gx .lab b{font-size:min(calc(6.8pt * var(--gs)), calc(var(--cmm) * .42));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gx .lab span{opacity:.6;font-size:calc(5.6pt * var(--gs))}
+.gx.tight .lab>span{display:none}
+.gx.tight .lab{padding-top:0;padding-bottom:0}
+.gx .hd{overflow:hidden}
 .gx .lab .dl{color:var(--gm);opacity:1;font-weight:700}
-.gx .hd{display:flex;align-items:center;justify-content:center;font-size:5.4pt;line-height:1}
+.gx .hd{display:flex;align-items:center;justify-content:center;font-size:min(calc(5.4pt * var(--gs)), calc(var(--cmm) * .48));line-height:1}
 .gx .mo{justify-content:flex-start;padding-left:1mm;font-weight:700;text-transform:uppercase;white-space:nowrap;overflow:hidden}
 .gx .we{background:var(--gw)}
 .gx .mk{background:var(--gm);color:var(--gb);font-weight:700}
@@ -223,9 +226,10 @@ input[type=checkbox]:checked{background:var(--red);border-color:var(--red)}
 .gx .ms.cliente::before{background:var(--gk)}
 .gx .pms::after{background:var(--gp);opacity:.75;inset:14%}
 .glegend .star{position:relative;display:inline-block;width:3.4mm;height:3.4mm;vertical-align:middle;margin-right:1.4mm;background:var(--gc)}
-.glegend{display:flex;gap:5mm;font-size:6.6pt;align-items:center}
+.glegend{display:flex;gap:5mm;font-size:calc(6.6pt * var(--gs2));align-items:center}
 .glegend i{display:inline-block;width:3mm;height:3mm;vertical-align:middle;margin-right:1.4mm;border:1px solid var(--gg)}
-.gpaper .gfoot{margin-top:6mm}
+.gpaper .gfoot{margin-top:6mm;font-size:calc(6.8pt * var(--gs2))}
+.gpaper .gtitle h1{font-size:calc(9pt * var(--gs2))}
 .gpaper .gtitle h1{color:var(--gt)}
 .colors{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
 .colors label{display:flex;justify-content:space-between;align-items:center;font-weight:600}
@@ -322,9 +326,9 @@ const DEFAULT_CATALOG = [
 ];
 
 const GANTT_PRESETS = {
-  negro: {bg:'#000000', grid:'#ffffff', text:'#ffffff', claustro:'#ff2b2b', cliente:'#ffffff', plan:'#9a9a9a', weekend:'#161616', marks:'#ff2b2b', line:1, cell:7, labelW:58, fill:100, weekends:true},
-  papel: {bg:'#ffffff', grid:'#111111', text:'#111111', claustro:'#ff2b2b', cliente:'#111111', plan:'#8a8a8a', weekend:'#eeeeee', marks:'#ff2b2b', line:1, cell:7, labelW:58, fill:100, weekends:true},
-  suave: {bg:'#000000', grid:'#3a3a3a', text:'#e9e9e9', claustro:'#ff2b2b', cliente:'#bdbdbd', plan:'#777777', weekend:'#0d0d0d', marks:'#ff2b2b', line:1, cell:7, labelW:58, fill:100, weekends:true},
+  negro: {bg:'#000000', grid:'#ffffff', text:'#ffffff', claustro:'#ff2b2b', cliente:'#ffffff', plan:'#9a9a9a', weekend:'#161616', marks:'#ff2b2b', line:1, cell:16, labelW:58, fill:100, weekends:true},
+  papel: {bg:'#ffffff', grid:'#111111', text:'#111111', claustro:'#ff2b2b', cliente:'#111111', plan:'#8a8a8a', weekend:'#eeeeee', marks:'#ff2b2b', line:1, cell:16, labelW:58, fill:100, weekends:true},
+  suave: {bg:'#000000', grid:'#3a3a3a', text:'#e9e9e9', claustro:'#ff2b2b', cliente:'#bdbdbd', plan:'#777777', weekend:'#0d0d0d', marks:'#ff2b2b', line:1, cell:16, labelW:58, fill:100, weekends:true},
 };
 const DEFAULT_CONDITIONS =
 `El cliente deberá proporcionar el guion y los materiales gráficos y audiovisuales necesarios para la producción.
@@ -1004,6 +1008,7 @@ function syncGantt(p) {
 
 // Reescala lo PLANIFICADO para que entre exacto entre inicio y final pactado (los atrasos reales se mantienen)
 function fitGantt(p) {
+  syncGantt(p);
   const g = p.gantt, s0 = dnum(g.start), T = dnum(g.end) - s0 + 1;
   if (T < 1 || !g.tasks.length) return false;
   const span = () => lastDay(p, schedule(p), false) - s0 + 1;
@@ -1013,6 +1018,7 @@ function fitGantt(p) {
     if (!t.dep) t.start = Math.max(0, Math.round(n(t.start) * f));
     else t.lag = Math.max(0, Math.round(n(t.lag) * f));
     if (!t.ms) t.dur = Math.max(1, Math.round(n(t.dur) * f));
+    t.autoDur = false;
   });
   const chain = () => { // camino que define el final
     const sc = schedule(p), byId = {}; g.tasks.forEach(t => byId[t.id] = t);
@@ -1059,7 +1065,7 @@ function ganttStyleHTML() {
       ${col('claustro','Claustro')}${col('cliente','Cliente')}${col('plan','Planificado')}${col('weekend','Fin de semana')}
     </div>
     <div class="row" style="margin-top:12px"><label>Grosor de línea</label><input type="number" min="0" max="4" step="0.5" data-gs="line" value="${g.line}">px</div>
-    <div class="row"><label>Celda máx.</label><input type="number" min="3" max="20" step="0.5" data-gs="cell" value="${g.cell}">mm</div>
+    <div class="row"><label>Celda máx.</label><input type="number" min="3" max="40" step="0.5" data-gs="cell" value="${g.cell}">mm<span class="mut">la grilla ocupa todo el ancho hasta este tope</span></div>
     <div class="row"><label>Cuadradito</label><input type="number" min="10" max="100" step="5" data-gs="fill" value="${g.fill ?? 100}">%<span class="mut">tamaño dentro de la celda</span></div>
     <div class="row"><label>Ancho etiquetas</label><input type="number" min="25" max="120" data-gs="labelW" value="${g.labelW}">mm</div>
     <div class="row"><label>Fines de semana</label><input type="checkbox" data-gs="weekends" ${g.weekends ? 'checked' : ''}><span class="mut">marcar columnas</span></div>
@@ -1134,12 +1140,12 @@ function renderGantt() {
       h = h.replace(`@@M${run.start}@@`, `<div class="hd mo" style="grid-column:span ${run.len}">${run.len > 2 ? MESES[m] + ' ' + String(dt.getUTCFullYear()).slice(2) : ''}</div>`);
     }
   });
-  // días y día de semana
+  // día de semana arriba, número abajo
+  h += `<div class="lab"></div>` + days.map(d => `<div class="hd c ${isWe(d) ? 'we' : ''}">${DOW[new Date(d * 864e5).getUTCDay()]}</div>`).join('');
   h += `<div class="lab"><span>fecha</span></div>` + days.map(d => {
     const cls = (d === s0 || d === en) ? 'mk' : (isWe(d) ? 'we' : '');
     return `<div class="hd c ${cls} ${d === td ? 'tdy' : ''}">${new Date(d * 864e5).getUTCDate()}</div>`;
   }).join('');
-  h += `<div class="lab"></div>` + days.map(d => `<div class="hd c ${isWe(d) ? 'we' : ''}">${DOW[new Date(d * 864e5).getUTCDay()]}</div>`).join('');
 
   // filas
   g.tasks.forEach(t => {
@@ -1161,14 +1167,20 @@ function renderGantt() {
   });
 
   const vars = `--gb:${st.bg};--gg:${st.grid};--gt:${st.text};--gc:${st.claustro};--gk:${st.cliente};--gp:${st.plan};--gw:${st.weekend};--gm:${st.marks};--gl:${n(st.line)}px;--gi:${((100 - Math.min(Math.max(n(st.fill ?? 100), 10), 100)) / 2).toFixed(1)}%`;
-  const cols = `grid-template-columns:${n(st.labelW)}mm repeat(${days.length}, minmax(0, ${n(st.cell)}mm))`;
+  const N = days.length, W = 271 - (N + 2) * n(st.line) * 0.2646; // ancho útil A4 horizontal (mm), descontando líneas
+  let cell = Math.min(n(st.cell), W / (N + 7), (W - n(st.labelW)) / N);
+  cell = Math.max(cell, 2);
+  const labW = Math.max(n(st.labelW), W - cell * N);   // la columna de nombres toma el ancho que sobra
+  const gs = Math.min(Math.max(cell / 7, 1), 1.8), gs2 = Math.min(Math.max(cell / 9, 1), 1.6);
+  const cols = `grid-template-columns:${labW.toFixed(2)}mm repeat(${N}, ${cell.toFixed(2)}mm);grid-template-rows:${(cell * .5).toFixed(2)}mm ${(cell * .6).toFixed(2)}mm;grid-auto-rows:${cell.toFixed(2)}mm;--gs:${gs.toFixed(3)};--gs2:${gs2.toFixed(3)};--cmm:${cell.toFixed(2)}mm`;
+  const tight = cell < 6.5;
   const realEnd = lastDay(p, sc), late = realEnd - en;
   $('#v-gantt').innerHTML = `<div class="paper land gpaper" id="paper-gantt" style="${vars}"><table class="ptab">
     <thead><tr><td>${headHTML(p)}</td></tr></thead>
     <tbody><tr><td>
       <div class="gtitle"><h1>Calendario de producción · <span contenteditable data-sf="title">${esc(p.title)}</span></h1>
         <div class="glegend"><span><i style="background:var(--gc);border-color:var(--gb)"></i>Claustro</span><span><i style="background:var(--gk)"></i>Cliente</span><span><i style="background:var(--gb);border:1px dashed var(--gp)"></i>Planificado</span><span><span class="star"></span>Entrega</span><span><i style="background:var(--gm)"></i>Inicio / final pactado</span></div></div>
-      <div class="gx" style="${cols}">${h}</div>
+      <div class="gx ${tight ? 'tight' : ''}" style="${cols}">${h}</div>
       <div class="gfoot"><span>Inicio: <b>${fdate(g.start)}</b></span><span>Final pactado: <b>${fdate(g.end)}</b></span>
         <span>Final real: <b style="${late > 0 ? 'color:var(--gm)' : ''}">${fdate(diso(realEnd))}</b>${late > 0 ? ` (+${late}d)` : ''}</span></div>
     </td></tr></tbody></table></div>`;
@@ -1254,6 +1266,7 @@ window.addEventListener('afterprint', () => { $('#pagestyle').textContent = '@pa
 S = load(); if (!S) init();
 if (!S.lib.ganttStyle) S.lib.ganttStyle = clone(GANTT_PRESETS.negro);
 if (S.lib.ganttStyle.v !== 3) { Object.assign(S.lib.ganttStyle, {cell:7, labelW:58, fill:100, v:3}); }
+if ((S.lib.ganttStyle.v || 0) < 5) { S.lib.ganttStyle.cell = 16; S.lib.ganttStyle.v = 5; }
 renderAll();
 </script>
 </body>
