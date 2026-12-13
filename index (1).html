@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claustro · Presupuestos</title>
+<!--
+  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v1.3
+  Archivos opcionales (misma carpeta que este index.html):
+    assets/logo.svg      → logo para el PDF (si no existe, se usa el texto "claustro")
+    assets/logo-ui.svg   → logo para la interfaz (si no existe, se usa texto)
+  Tipografías: por ahora IBM Plex Mono (Google Fonts). Se reemplazan en las variables --ui / --doc / --logo.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,600;0,700;1,400;1,700&family=Newsreader:opsz,wght@6..72,400&display=swap" rel="stylesheet">
+<style>
+:root{
+  --star:url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50.0,0.0 54.2,39.8 85.4,14.6 60.2,45.8 100.0,50.0 60.2,54.2 85.4,85.4 54.2,60.2 50.0,100.0 45.8,60.2 14.6,85.4 39.8,54.2 0.0,50.0 39.8,45.8 14.6,14.6 45.8,39.8'/%3E%3C/svg%3E");
+  --bg:#000; --fg:#e9e9e9; --mut:#7d7d7d; --line:#232323; --red:#ff2b2b;
+  --ui:'IBM Plex Mono', ui-monospace, monospace;
+  --doc:'IBM Plex Mono', ui-monospace, monospace;
+  --logo:'Newsreader', Georgia, serif;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--fg);font:12px/1.45 var(--ui);display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit}
+::selection{background:var(--red);color:#000}
+
+/* ---------- TOP ---------- */
+.top{display:flex;align-items:center;gap:24px;padding:14px 28px;border-bottom:1px solid var(--line);flex-shrink:0}
+.ulogo{height:30px;display:flex;align-items:center;min-width:150px}
+.ulogo img{height:30px}
+.ulogo span{font-weight:700;letter-spacing:.35em;font-size:15px}
+.views{display:flex;gap:2px}
+.views button{background:none;border:1px solid var(--line);padding:6px 12px;cursor:pointer;color:var(--mut);font-weight:600;letter-spacing:.05em}
+.views button.on{color:#000;background:var(--red);border-color:var(--red)}
+.tabs{display:flex;align-items:center;gap:2px;overflow-x:auto;flex:1;justify-content:flex-end;scrollbar-width:thin}
+.tab{position:relative;padding:4px 26px 4px 14px;cursor:pointer;color:var(--mut);white-space:nowrap;text-align:center;border-bottom:1px solid transparent}
+.tab b{display:block;font-size:13px}
+.tab small{display:block;font-size:10px;max-width:120px;overflow:hidden;text-overflow:ellipsis}
+.tab.on{color:var(--red);border-bottom-color:var(--red)}
+.tab .x{position:absolute;right:6px;top:4px;opacity:0;font-size:11px}
+.tab:hover .x{opacity:.8}
+.tab .x:hover{color:var(--red)}
+.tabadd{background:none;border:1px solid var(--line);width:28px;height:28px;cursor:pointer;flex-shrink:0}
+.tabadd:hover{border-color:var(--red);color:var(--red)}
+
+/* ---------- LAYOUT ---------- */
+main{flex:1;display:flex;min-height:0}
+aside{width:460px;flex-shrink:0;overflow-y:auto;border-right:1px solid var(--line);display:flex;flex-direction:column}
+.pscroll{padding:6px 22px 24px;flex:1}
+#stage{flex:1;overflow:auto;position:relative;
+  background-color:#000;
+  background-image:linear-gradient(#141414 1px,transparent 1px),linear-gradient(90deg,#141414 1px,transparent 1px);
+  background-size:40px 40px}
+.view{display:none}
+.view.on{display:block}
+
+/* ---------- PANEL ---------- */
+.sec{border-bottom:1px solid var(--line);padding:16px 0}
+.sec>h2{margin:0;font-size:12px;letter-spacing:.08em;display:flex;justify-content:space-between;align-items:center;cursor:pointer;user-select:none}
+.sec>h2 i{color:var(--red);font-style:normal}
+.sec.closed>.sb{display:none}
+.sb{padding-top:12px}
+.row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.row label,.lbl{font-weight:600;min-width:110px}
+.row .grow{flex:1}
+.mut{color:var(--mut)}
+.red{color:var(--red)}
+input,select,textarea{background:transparent;border:0;border-bottom:1px solid #333;color:var(--fg);font:inherit;padding:3px 2px;outline:none;min-width:0}
+input:focus,select:focus,textarea:focus{border-bottom-color:var(--red)}
+select{cursor:pointer}
+select option{background:#111}
+input[type=number]{width:54px;text-align:right}
+input[type=number]::-webkit-inner-spin-button{opacity:.3}
+input[type=date]{color-scheme:dark}
+textarea{width:100%;border:1px solid #333;padding:6px;resize:vertical;min-height:70px}
+input[type=checkbox]{appearance:none;width:13px;height:13px;border:1px solid #666;margin:0;cursor:pointer;flex-shrink:0;position:relative}
+input[type=checkbox]:checked{background:var(--red);border-color:var(--red)}
+.btn{background:none;border:1px solid #3a3a3a;padding:5px 10px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:var(--red);color:var(--red)}
+.btn.fill{background:var(--red);border-color:var(--red);color:#000;font-weight:700}
+.btn.fill:hover{color:#000;filter:brightness(1.1)}
+.btn.sm{padding:2px 7px;font-size:11px}
+.ic{background:none;border:0;cursor:pointer;color:var(--mut);padding:0 3px;font-size:12px}
+.ic:hover{color:var(--red)}
+.seg{display:inline-flex;border:1px solid #3a3a3a}
+.seg button{background:none;border:0;padding:3px 10px;cursor:pointer;color:var(--mut)}
+.seg button.on{background:var(--red);color:#000;font-weight:700}
+
+/* bloques */
+.blk{border:1px solid var(--line);margin-bottom:10px}
+.blk.off{opacity:.45}
+.bh{display:flex;align-items:center;gap:6px;padding:8px;background:#0b0b0b}
+.bh .bn{color:var(--red);font-weight:700;min-width:58px;font-size:11px}
+.bh input.bt{flex:1;font-weight:700;border-bottom-color:transparent}
+.bh input.bt:focus{border-bottom-color:var(--red)}
+.bbody{padding:6px 8px 8px}
+.bmeta{display:flex;gap:10px;align-items:center;font-size:11px;color:var(--mut);margin-bottom:6px;flex-wrap:wrap}
+.bmeta label{display:flex;gap:5px;align-items:center;cursor:pointer}
+.bintro{width:100%;min-height:44px;font-size:11px;margin-bottom:6px}
+.it{display:grid;grid-template-columns:16px 1fr 72px 18px;gap:2px 6px;align-items:center;padding:5px 0;border-top:1px dashed #1c1c1c}
+.it.off .il,.it.off .iq,.it.off .st{opacity:.4}
+.il{border-bottom-color:transparent;width:100%}
+.iq{grid-column:2/4;display:flex;align-items:center;gap:3px;font-size:11px;color:var(--mut);flex-wrap:wrap}
+.iq input{width:42px}
+.iq input.pr{width:50px}
+.st{text-align:right;font-weight:600}
+.itxt{grid-column:2/4;font-size:11px;min-height:34px}
+.addrow{display:flex;gap:6px;margin-top:6px}
+.addrow select{flex:1;font-size:11px;color:var(--mut)}
+.flag{font-size:10px;color:var(--red)}
+
+/* alquiler */
+.rent{display:grid;grid-template-columns:1fr 70px 58px 18px;gap:6px;align-items:center;margin-bottom:5px}
+
+/* totales */
+.totals{position:sticky;bottom:0;background:#000;border-top:1px solid var(--red);padding:12px 22px 14px}
+.trow{display:flex;justify-content:space-between;color:var(--mut);font-size:11px}
+.trow.big{color:var(--fg);font-size:18px;font-weight:700;margin-top:6px}
+.trow.big span:last-child{color:var(--red)}
+.tact{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.warn{color:var(--red);font-size:11px;margin-top:4px}
+
+/* ---------- PAPER (hoja) ---------- */
+.paper{width:210mm;min-height:297mm;background:#fff;color:#111;margin:36px auto 60px;padding:14mm 17mm;font:8.4pt/1.38 var(--doc);box-shadow:0 0 0 1px #222,0 20px 60px rgba(0,0,0,.6)}
+.paper.land{width:297mm;min-height:210mm;padding:12mm 13mm}
+.ptab{width:100%;border-collapse:collapse}
+.ptab>thead td,.ptab>tbody td{padding:0}
+.ph{display:flex;align-items:stretch;gap:5mm;padding-bottom:12mm}
+.plogo{display:flex;align-items:center;min-width:34mm}
+.plogo img{height:11mm}
+.plogo span{font:400 25pt/1 var(--logo);letter-spacing:-.025em}
+.pdata{border-left:1px solid #111;padding:1mm 0 1mm 4mm;line-height:1.75}
+.ptitle{font-weight:700;text-transform:uppercase;margin:0 0 4mm;font-size:8.6pt}
+.psub,.pintro{font-size:7.4pt;margin:0}
+.pintro{margin-bottom:2mm}
+.pblock{margin-top:5mm}
+.pblock h3{font-size:8.4pt;margin:0;display:flex;gap:3mm;break-after:avoid}
+.pblock h3 .pt{flex:1}
+.pblock h3 .pp{font-weight:700;white-space:nowrap}
+.ptext{white-space:pre-wrap;color:#2a2a2a}
+.leader{display:flex;align-items:baseline;gap:2mm}
+.leader .d{flex:1;border-bottom:1px dotted #555;transform:translateY(-2px)}
+.padj{margin-top:10mm}
+.ptotal{font-weight:700;margin-top:10mm;font-size:8.6pt}
+.padj+.ptotal{margin-top:2mm}
+.ppay{margin-top:8mm;break-inside:avoid}
+.pnote{margin-top:12mm;border-top:1px solid #111;padding-top:2mm;font-size:6.8pt;font-weight:600;white-space:pre-wrap;break-inside:avoid}
+.paper [contenteditable]{outline:none;border-radius:1px}
+.paper [contenteditable]:hover{box-shadow:0 0 0 1px #ffb3b3}
+.paper [contenteditable]:focus{box-shadow:0 0 0 1px var(--red);background:#fff6f6}
+.paper .ce-empty:empty:before{content:attr(data-ph);color:#bbb}
+.paper .clickable{cursor:pointer}
+
+/* ---------- GANTT ---------- */
+.task{border:1px solid var(--line);padding:8px;margin-bottom:8px}
+.task.cliente{border-left:3px solid #bdbdbd}
+.task.claustro{border-left:3px solid var(--red)}
+.task .r1{display:flex;gap:6px;align-items:center}
+.task .r1 input.tn{flex:1;font-weight:700}
+.task .r2{display:flex;flex-wrap:wrap;gap:8px 12px;margin-top:7px;font-size:11px;color:var(--mut);align-items:center}
+.task .r2 label{display:flex;gap:4px;align-items:center}
+.task .r2 input[type=number]{width:40px}
+.task .r3{margin-top:6px;font-size:11px}
+.gsum{font-size:11px;line-height:1.7}
+
+.gtitle{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:5mm}
+.gtitle h1{font-size:9pt;margin:0;text-transform:uppercase}
+.legend{display:flex;gap:5mm;font-size:6.8pt;align-items:center}
+.legend i{display:inline-block;width:6mm;height:2.6mm;vertical-align:middle;margin-right:1.5mm}
+.g{position:relative;font-size:6.8pt}
+.gscale,.grow{display:grid;grid-template-columns:70mm 1fr;align-items:center}
+.gscale{border-bottom:1px solid #111;height:9mm}
+.gscale .trk{position:relative;height:100%}
+.gscale .m{position:absolute;top:0;font-weight:700;text-transform:uppercase;white-space:nowrap}
+.gscale .dd{position:absolute;bottom:.5mm;transform:translateX(-50%);color:#555;font-size:6pt}
+.grow{min-height:7mm;border-bottom:1px solid #ececec;break-inside:avoid}
+.glab{padding-right:3mm;line-height:1.25}
+.glab b{display:block;font-size:7pt}
+.glab span{color:#777;font-size:6pt}
+.glab .dl{color:var(--red);font-weight:700}
+.gtrk{position:relative;height:7mm}
+.gbg{position:absolute;top:0;bottom:0;pointer-events:none}
+.gbg.we{background:#f4f4f4}
+.gbg.ln{border-left:1px dashed var(--red);width:0}
+.gbg.today{border-left:1px solid #111;width:0}
+.gbg .lt{position:absolute;top:100%;margin-top:1mm;left:1mm;font-size:5.6pt;white-space:nowrap;color:var(--red);font-weight:700;text-transform:uppercase}
+.gbg .lt.rt{left:auto;right:1mm}
+.gbg.today .lt{margin-top:3.6mm}
+.gbg.today .lt{color:#111}
+.gp{position:absolute;top:1.3mm;height:4.4mm;border:1px dashed #9a9a9a}
+.gr{position:absolute;top:2.1mm;height:2.8mm}
+.gr.claustro,.gm.claustro{background:var(--red)}
+.gr.cliente,.gm.cliente{background:#111}
+.gm{position:absolute;top:2.1mm;width:2.8mm;height:2.8mm;transform:translateX(-50%) rotate(45deg)}
+.gm.plan{background:none;border:1px dashed #9a9a9a}
+.gfoot{margin-top:10mm;font-size:6.8pt;display:flex;gap:8mm}
+
+/* ---------- GANTT GRILLA ---------- */
+.paper.gpaper{color:var(--gt);background:var(--gb)}
+.paper.gpaper .pdata{border-left-color:var(--gt)}
+.gx{display:grid;gap:var(--gl);background:var(--gg);border:var(--gl) solid var(--gg);font-size:6.3pt;justify-content:start;width:max-content;max-width:100%}
+.gx>div{background:var(--gb);color:var(--gt);min-width:0;position:relative}
+.gx .c{aspect-ratio:1/1}
+.gx .lab{padding:.6mm 2mm;display:flex;flex-direction:column;justify-content:center;line-height:1.15;overflow:hidden}
+.gx .lab b{font-size:6.8pt;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gx .lab span{opacity:.6;font-size:5.6pt}
+.gx .lab .dl{color:var(--gm);opacity:1;font-weight:700}
+.gx .hd{display:flex;align-items:center;justify-content:center;font-size:5.4pt;line-height:1}
+.gx .mo{justify-content:flex-start;padding-left:1mm;font-weight:700;text-transform:uppercase;white-space:nowrap;overflow:hidden}
+.gx .we{background:var(--gw)}
+.gx .mk{background:var(--gm);color:var(--gb);font-weight:700}
+.gx .tdy{box-shadow:inset 0 0 0 1px var(--gm)}
+.gx .f-claustro::before,.gx .f-cliente::before{content:'';position:absolute;inset:var(--gi)}
+.gx .f-claustro::before{background:var(--gc)}
+.gx .f-cliente::before{background:var(--gk)}
+.gx .pl::after{content:'';position:absolute;inset:max(var(--gi), 20%);border:1px dashed var(--gp)}
+.gx .ms::before,.gx .pms::after,.glegend .star{content:'';position:absolute;inset:4%;-webkit-mask:var(--star) center/contain no-repeat;mask:var(--star) center/contain no-repeat}
+.gx .ms.claustro::before{background:var(--gc)}
+.gx .ms.cliente::before{background:var(--gk)}
+.gx .pms::after{background:var(--gp);opacity:.75;inset:14%}
+.glegend .star{position:relative;display:inline-block;width:3.4mm;height:3.4mm;vertical-align:middle;margin-right:1.4mm;background:var(--gc)}
+.glegend{display:flex;gap:5mm;font-size:6.6pt;align-items:center}
+.glegend i{display:inline-block;width:3mm;height:3mm;vertical-align:middle;margin-right:1.4mm;border:1px solid var(--gg)}
+.gpaper .gfoot{margin-top:6mm}
+.gpaper .gtitle h1{color:var(--gt)}
+.colors{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+.colors label{display:flex;justify-content:space-between;align-items:center;font-weight:600}
+input[type=color]{width:34px;height:20px;padding:0;border:1px solid #444;background:none;cursor:pointer}
+
+/* ---------- BIBLIOTECA ---------- */
+.lib{max-width:1180px;margin:0 auto;padding:30px 34px 80px;display:grid;grid-template-columns:1.5fr 1fr;gap:34px}
+.lib h2{font-size:12px;letter-spacing:.08em;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center}
+.lib .card{background:#050505;border:1px solid var(--line);padding:16px;margin-bottom:24px}
+.cat{display:grid;grid-template-columns:110px 1fr 90px 62px 60px 18px;gap:6px;align-items:center;padding:5px 0;border-top:1px dashed #1c1c1c}
+.cat.h{border-top:0;color:var(--mut);font-size:10px;text-transform:uppercase}
+.cat .ctext{grid-column:2/6;font-size:11px;color:#bbb}
+.lb{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px dashed #1c1c1c}
+.hint{color:var(--mut);font-size:11px;margin:4px 0 10px}
+
+.toast{position:fixed;bottom:18px;right:18px;background:var(--red);color:#000;padding:6px 12px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
+.toast.on{opacity:1}
+
+/* ---------- PRINT ---------- */
+@media print{
+  html,body{height:auto;overflow:visible;background:#fff;display:block}
+  .top,aside,.toast,.no-print{display:none!important}
+  main{display:block}
+  #stage{overflow:visible;background:none}
+  .paper,.paper.land{margin:0;padding:0;width:auto;min-height:0;box-shadow:none}
+  .paper [contenteditable]:hover,.paper [contenteditable]:focus{box-shadow:none;background:none}
+  .paper .ce-empty:empty{display:none}
+  .gbg.we{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .gr,.gm,.gbg{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.print-gantt .paper.gpaper{padding:10mm 11mm}
+}
+</style>
+<style id="pagestyle">@page{size:A4 portrait;margin:14mm 17mm}</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="ulogo"><img src="assets/logo-ui.svg" alt="" onerror="this.outerHTML='<span>CLAUSTRO</span>'"></div>
+  <div class="views">
+    <button data-view="budget" class="on">PRESUPUESTO</button>
+    <button data-view="gantt">CALENDARIO</button>
+    <button data-view="lib">BIBLIOTECA</button>
+  </div>
+  <div class="tabs" id="tabs"></div>
+</header>
+
+<main>
+  <aside id="aside">
+    <div class="pscroll" id="panel"></div>
+    <div class="totals" id="totals"></div>
+  </aside>
+  <div id="stage">
+    <div class="view on" id="v-budget"></div>
+    <div class="view" id="v-gantt"></div>
+    <div class="view" id="v-lib"></div>
+  </div>
+</main>
+
+<input type="file" id="file" accept=".json,application/json" hidden>
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   CONSTANTES Y DATOS POR DEFECTO
+   ========================================================= */
+const KEY = 'claustro-presupuestos-v1';
+const NUM = ['UNO','DOS','TRES','CUATRO','CINCO','SEIS','SIETE','OCHO','NUEVE','DIEZ','ONCE','DOCE','TRECE','CATORCE','QUINCE','DIECISÉIS','DIECISIETE','DIECIOCHO','DIECINUEVE','VEINTE'];
+const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const uid = () => Math.random().toString(36).slice(2, 9);
+const clone = o => JSON.parse(JSON.stringify(o));
+
+// Tarifas (USD) — valores ESTIMADOS, se corrigen en BIBLIOTECA
+// type: 'unit' = cantidad × precio · 'jornada' = personas × jornadas × horas × precio/hora · 'fixed' = monto fijo
+// Tokens en el texto: {cant} {dias} {horas} {pers} {s} (plural)
+const DEFAULT_CATALOG = [
+  {id:'t_dis',  cat:'Estudio',    label:'Diseño gráfico / de pieza',            type:'unit',    unit:'h',     price:25,  text:'Diseño gráfico y de piezas.'},
+  {id:'t_vid',  cat:'Estudio',    label:'Edición de video',                     type:'unit',    unit:'h',     price:25,  text:'Edición y postproducción de video.'},
+  {id:'t_mot',  cat:'Estudio',    label:'Motion graphics / animación',          type:'unit',    unit:'h',     price:30,  text:'Motion graphics y animación.'},
+  {id:'t_snd',  cat:'Estudio',    label:'Edición y diseño sonoro',              type:'unit',    unit:'h',     price:25,  text:'Edición y diseño sonoro.'},
+  {id:'t_3d',   cat:'Estudio',    label:'Previsualización 3D (Blender)',        type:'unit',    unit:'h',     price:30,  text:'Previsualización 3D del espacio y de la puesta.'},
+  {id:'t_plan', cat:'Estudio',    label:'Diseño de puesta y planificación',     type:'unit',    unit:'h',     price:30,  text:'Relevamiento, planificación técnica y diseño espacial.'},
+  {id:'t_prog', cat:'Estudio',    label:'Programación DMX / láser / mapping',   type:'unit',    unit:'h',     price:30,  text:'Programación y sincronización de iluminación DMX, láser y video.'},
+  {id:'t_pieza',cat:'Piezas',     label:'Pieza audiovisual',                    type:'unit',    unit:'pieza', price:250, text:'Producción de {cant} pieza{s} audiovisual{es}.'},
+  {id:'t_loop', cat:'Piezas',     label:'Loop visual para pantalla LED',        type:'unit',    unit:'loop',  price:80,  text:'Diseño de {cant} loop{s} de contenido visual para pantalla LED.'},
+  {id:'t_meet', cat:'Reuniones',  label:'Meet de ajustes',                      type:'unit',    unit:'meet',  price:20,  text:'Meets para ajustes y correcciones con el equipo.'},
+  {id:'t_camb', cat:'Reuniones',  label:'Ronda de cambios adicional',           type:'unit',    unit:'ronda', price:60,  text:''},
+  {id:'t_test', cat:'Presencial', label:'Prueba técnica láser',                 type:'jornada', unit:'h',     price:35,  text:'{dias} jornada{s} de prueba técnica con equipos láser de {horas} hs.'},
+  {id:'t_mont', cat:'Presencial', label:'Montaje e integración técnica',        type:'jornada', unit:'h',     price:35,  text:'{dias} jornada{s} de montaje e integración técnica de {horas} horas.'},
+  {id:'t_ens',  cat:'Presencial', label:'Programación, pruebas y ensayo',       type:'jornada', unit:'h',     price:35,  text:'{dias} jornada{s} de programación, pruebas y ensayo general de {horas} horas.'},
+  {id:'t_op',   cat:'Presencial', label:'Operación durante el evento',          type:'jornada', unit:'h',     price:40,  text:'Operación audiovisual durante el evento ({horas} horas).'},
+  {id:'t_lic',  cat:'Fijos',      label:'Licencias, assets y servicios digitales', type:'fixed', unit:'',     price:150, text:''},
+  {id:'t_tras', cat:'Fijos',      label:'Traslados y viáticos',                 type:'fixed',   unit:'',      price:40,  text:''},
+];
+
+const GANTT_PRESETS = {
+  negro: {bg:'#000000', grid:'#ffffff', text:'#ffffff', claustro:'#ff2b2b', cliente:'#ffffff', plan:'#9a9a9a', weekend:'#161616', marks:'#ff2b2b', line:1, cell:7, labelW:58, fill:100, weekends:true},
+  papel: {bg:'#ffffff', grid:'#111111', text:'#111111', claustro:'#ff2b2b', cliente:'#111111', plan:'#8a8a8a', weekend:'#eeeeee', marks:'#ff2b2b', line:1, cell:7, labelW:58, fill:100, weekends:true},
+  suave: {bg:'#000000', grid:'#3a3a3a', text:'#e9e9e9', claustro:'#ff2b2b', cliente:'#bdbdbd', plan:'#777777', weekend:'#0d0d0d', marks:'#ff2b2b', line:1, cell:7, labelW:58, fill:100, weekends:true},
+};
+const DEFAULT_CONDITIONS =
+`El cliente deberá proporcionar el guion y los materiales gráficos y audiovisuales necesarios para la producción.
+Se contemplan hasta dos rondas de ajustes sobre la pieza audiovisual.
+Se acordará una fecha límite para la entrega de materiales y aprobación del contenido.
+El alquiler de pantallas LED, láseres, luminarias, sonido, estructuras, rigging y demás equipamiento general no está incluido en el presente presupuesto.
+Modificaciones de alcance, nuevas versiones o extensión de las jornadas previstas podrán presupuestarse adicionalmente.`;
+
+const DEFAULT_PAYMENT =
+`50% de anticipo al confirmar el presupuesto, para reservar la fecha y comenzar la producción.
+50% restante al finalizar el evento / contra entrega del material.
+Presupuesto válido por 15 días desde su emisión.`;
+
+const DEFAULT_NOTE =
+`Si el pago se realiza en pesos argentinos, los valores en dólares se convertirán en el momento de facturar según el valor de venta del Banco Nación (tomado de la página https://www.bna.com.ar).`;
+
+function itemFrom(catId, over = {}) {
+  const c = S.lib.catalog.find(x => x.id === catId);
+  if (!c) return null;
+  return Object.assign({id:uid(), ref:c.id, label:c.label, type:c.type, unit:c.unit, price:c.price, text:c.text,
+    qty:1, pers:2, days:1, hours:8, on:true}, over);
+}
+function blankItem() {
+  return {id:uid(), ref:null, label:'Nueva variable', type:'unit', unit:'h', price:0, text:'', qty:1, pers:1, days:1, hours:8, on:true};
+}
+function block(title, intro, items, numbered = true) {
+  return {id:uid(), on:true, numbered, title, intro, items, manual:null};
+}
+
+function templateBlocks() {
+  return [
+    block('Producción y edición de video institucional',
+      'Edición y postproducción de la pieza audiovisual a partir del material de video y guion provistos por el cliente.',
+      [itemFrom('t_vid',{qty:12}), itemFrom('t_dis',{qty:6}), itemFrom('t_mot',{qty:10}), itemFrom('t_snd',{qty:4}), itemFrom('t_meet',{qty:2})]),
+    block('Diseño de puesta audiovisual expandida',
+      'Diseño de la puesta audiovisual integrando pantallas LED, láser, iluminación y sonido como parte de una misma experiencia.',
+      [itemFrom('t_plan',{qty:8}), itemFrom('t_3d',{qty:6}), itemFrom('t_prog',{qty:10})]),
+    block('Diseño de puesta lumínica + visuales',
+      'Diseño de iluminación y láser para los distintos momentos de la fiesta, contemplando escenas, transiciones y momentos protocolares.',
+      [itemFrom('t_prog',{qty:10, text:'Programación de iluminación DMX y láser.'}), itemFrom('t_loop',{qty:4})]),
+    block('Recursos técnicos y servicios digitales',
+      'Licencias, herramientas de producción, servicios digitales, assets y recursos técnicos necesarios para la producción, programación, integración y control de la propuesta.',
+      [itemFrom('t_lic')]),
+    block('Montaje, pruebas y operación',
+      'Para garantizar la correcta integración de pantallas, iluminación, láser y sonido, es necesario y excluyente contar con el espacio durante al menos dos jornadas previas al evento:',
+      [itemFrom('t_mont',{pers:2, days:1, hours:8}), itemFrom('t_ens',{pers:2, days:1, hours:8}), itemFrom('t_op',{pers:2, days:1, hours:6})], false),
+  ];
+}
+
+function todayISO() { const d = new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); }
+
+function templateGantt() {
+  const t = [
+    {name:'Entrega de materiales y guion', who:'cliente',  start:3},
+    {name:'Edición y animación',           who:'claustro', dur:7},
+    {name:'Entrega 1ª versión',            who:'claustro', ms:true},
+    {name:'Devolución del cliente',        who:'cliente',  dur:2},
+    {name:'Ajustes (rondas 1 y 2)',        who:'claustro', dur:3},
+    {name:'Entrega final',                 who:'claustro', ms:true},
+    {name:'Montaje y ensayo',              who:'claustro', dur:2},
+    {name:'Evento',                        who:'claustro', ms:true},
+  ].map(x => Object.assign({id:uid(), name:'', who:'claustro', dep:null, start:0, lag:0, dur:1, delay:0, extra:0, ms:false}, x));
+  for (let i = 1; i < t.length; i++) t[i].dep = t[i-1].id;
+  t[t.length-1].ms = true;
+  return {start: todayISO(), end: addDays(todayISO(), 21), tasks: t};
+}
+
+function newProject(name) {
+  return {
+    id: uid(), name: name || 'Nuevo',
+    client:'', location:'', date: todayISO(),
+    title:'Propuesta de diseño y producción audiovisual',
+    subtitle:'Video, láser, iluminación y pantallas LED',
+    intro:'La propuesta contempla el desarrollo y operación audiovisual del evento, integrando video, pantallas LED, láser e iluminación en los distintos momentos de la jornada.',
+    blocks: templateBlocks(),
+    rentOn:false, rentals:[], showRentPrices:true,
+    showBlockPrices:false, currency:'USD', rate:0,
+    disc:0, surcharge:0, iva:0, round:0,
+    conditions: S.lib.conditions, payment: S.lib.payment, note: S.lib.note,
+    gantt: templateGantt(),
+  };
+}
+
+/* =========================================================
+   ESTADO
+   ========================================================= */
+let S;
+function load() {
+  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.projects) return s; } catch(e) {}
+  return null;
+}
+function init() {
+  S = {active:null, lib:{catalog:clone(DEFAULT_CATALOG), blocks:[], conditions:DEFAULT_CONDITIONS, payment:DEFAULT_PAYMENT, note:DEFAULT_NOTE}, projects:[]};
+  const p = newProject('Ejemplo'); p.client = 'Cliente'; p.location = 'Lugar';
+  S.projects.push(p); S.active = p.id;
+}
+const UI = {view:'budget', closed:{}, openTxt:{}};
+
+let saveT;
+function save() {
+  clearTimeout(saveT);
+  saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) { toast('Error al guardar'); } }, 200);
+}
+const P = () => S.projects.find(p => p.id === S.active) || S.projects[0];
+
+/* =========================================================
+   UTILIDADES
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const n = v => { const x = parseFloat(v); return isFinite(x) ? x : 0; };
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 1600); }
+function money(v, cur) {
+  const s = Math.round(v).toLocaleString('es-AR');
+  return cur === 'ARS' ? '$' + s : 'u$' + s;
+}
+const dnum = iso => Math.round(Date.parse(iso + 'T00:00:00Z') / 864e5);
+const diso = d => new Date(d * 864e5).toISOString().slice(0, 10);
+const addDays = (iso, k) => diso(dnum(iso) + k);
+function fdate(iso) { if (!iso) return ''; const [y,m,d] = iso.split('-'); return `${d}.${m}.${y}`; }
+function fshort(d) { const x = new Date(d * 864e5); return `${String(x.getUTCDate()).padStart(2,'0')}.${String(x.getUTCMonth()+1).padStart(2,'0')}`; }
+
+/* =========================================================
+   CÁLCULOS
+   ========================================================= */
+function itemTotal(it) {
+  if (it.type === 'fixed') return n(it.price);
+  if (it.type === 'jornada') return n(it.pers) * n(it.days) * n(it.hours) * n(it.price);
+  return n(it.qty) * n(it.price);
+}
+function blockTotal(b) { return b.items.filter(i => i.on).reduce((a, i) => a + itemTotal(i), 0); }
+function rentUSD(r, p) { return r.cur === 'ARS' ? (p.rate > 0 ? n(r.price) / p.rate : 0) : n(r.price); }
+
+function totals(p) {
+  const hon = p.blocks.filter(b => b.on).reduce((a, b) => a + blockTotal(b), 0);
+  const eq = p.rentOn ? p.rentals.reduce((a, r) => a + rentUSD(r, p), 0) : 0;
+  const disc = hon * n(p.disc) / 100;
+  const sur = hon * n(p.surcharge) / 100;
+  const base = hon + eq - disc + sur;
+  const iva = base * n(p.iva) / 100;
+  const total = base + iva;
+  const k = p.currency === 'ARS' ? n(p.rate) : 1;
+  let out = total * k;
+  if (n(p.round) > 0) out = Math.round(out / n(p.round)) * n(p.round);
+  return {hon, eq, disc, sur, base, iva, total, k, out};
+}
+
+function fillText(t, it) {
+  const c = it.type === 'jornada' ? n(it.days) : n(it.qty);
+  return String(t || '')
+    .replace(/\{cant\}/g, n(it.qty)).replace(/\{dias\}/g, n(it.days))
+    .replace(/\{horas\}/g, n(it.hours)).replace(/\{pers\}/g, n(it.pers))
+    .replace(/\{es\}/g, c !== 1 ? 'es' : '').replace(/\{s\}/g, c !== 1 ? 's' : '');
+}
+function autoText(b) {
+  const lines = [b.intro].concat(b.items.filter(i => i.on && i.text).map(i => fillText(i.text, i)));
+  return lines.filter(Boolean).join('\n');
+}
+const blockText = b => b.manual != null ? b.manual : autoText(b);
+
+/* =========================================================
+   PESTAÑAS
+   ========================================================= */
+function renderTabs() {
+  $('#tabs').innerHTML = S.projects.map((p, i) => `
+    <div class="tab ${p.id === S.active ? 'on' : ''}" data-tab="${p.id}" title="${esc(p.name)}">
+      <b>#${String(i+1).padStart(3,'0')}</b><small>${esc(p.name || '—')}</small>
+      <span class="x" data-close="${p.id}">✕</span>
+    </div>`).join('') +
+    `<button class="tabadd" data-act="newproj" title="Nuevo presupuesto">+</button>`;
+}
+$('#tabs').addEventListener('click', e => {
+  const c = e.target.closest('[data-close]');
+  if (c) {
+    const p = S.projects.find(x => x.id === c.dataset.close);
+    if (!confirm(`¿Cerrar y borrar "${p.name}"? Guardá el JSON antes si lo querés conservar.`)) return;
+    S.projects = S.projects.filter(x => x.id !== p.id);
+    if (!S.projects.length) S.projects.push(newProject());
+    if (S.active === p.id) S.active = S.projects[0].id;
+    save(); renderAll(); return;
+  }
+  const t = e.target.closest('[data-tab]');
+  if (t) { S.active = t.dataset.tab; save(); renderAll(); return; }
+  if (e.target.closest('[data-act=newproj]')) {
+    const p = newProject('Nuevo ' + (S.projects.length + 1));
+    S.projects.push(p); S.active = p.id; save(); renderAll();
+  }
+});
+
+/* =========================================================
+   VISTAS
+   ========================================================= */
+document.querySelectorAll('.views button').forEach(b => b.onclick = () => { UI.view = b.dataset.view; renderAll(); });
+
+function renderAll() {
+  renderTabs();
+  document.querySelectorAll('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === UI.view));
+  ['budget','gantt','lib'].forEach(v => $('#v-' + v).classList.toggle('on', v === UI.view));
+  $('#aside').style.display = UI.view === 'lib' ? 'none' : '';
+  if (UI.view === 'budget') { renderPanel(); renderSheet(); renderTotals(); }
+  if (UI.view === 'gantt') { renderGanttPanel(); renderGantt(); renderTotals(); }
+  if (UI.view === 'lib') renderLib();
+}
+
+/* =========================================================
+   PANEL · PRESUPUESTO
+   ========================================================= */
+function sec(id, title, body) {
+  return `<div class="sec ${UI.closed[id] ? 'closed' : ''}"><h2 data-toggle="${id}">${title}<i>${UI.closed[id] ? '+' : '−'}</i></h2><div class="sb">${body}</div></div>`;
+}
+function catOptions() {
+  const groups = {};
+  S.lib.catalog.forEach(c => (groups[c.cat || 'Otros'] = groups[c.cat || 'Otros'] || []).push(c));
+  return Object.entries(groups).map(([g, list]) =>
+    `<optgroup label="${esc(g)}">${list.map(c => `<option value="${c.id}">${esc(c.label)} · u$${c.price}${c.type==='fixed'?'':'/'+(c.type==='jornada'?'h':c.unit)}</option>`).join('')}</optgroup>`).join('');
+}
+
+function itemHTML(b, it) {
+  let q = '';
+  if (it.type === 'unit') q = `<input type="number" min="0" step="any" data-i="${it.id}" data-f="qty" value="${it.qty}">${esc(it.unit)} ×u$<input class="pr" type="number" min="0" step="any" data-i="${it.id}" data-f="price" value="${it.price}">`;
+  if (it.type === 'jornada') q = `<input type="number" min="0" data-i="${it.id}" data-f="pers" value="${it.pers}" title="personas">p×<input type="number" min="0" data-i="${it.id}" data-f="days" value="${it.days}" title="jornadas">j×<input type="number" min="0" step="any" data-i="${it.id}" data-f="hours" value="${it.hours}" title="horas">h×u$<input class="pr" type="number" min="0" step="any" data-i="${it.id}" data-f="price" value="${it.price}" title="precio hora">`;
+  if (it.type === 'fixed') q = `u$<input class="pr" type="number" min="0" step="any" data-i="${it.id}" data-f="price" value="${it.price}">`;
+  const open = UI.openTxt[it.id];
+  return `<div class="it ${it.on ? '' : 'off'}" data-row="${it.id}">
+    <input type="checkbox" data-i="${it.id}" data-f="on" ${it.on ? 'checked' : ''}>
+    <input class="il" data-i="${it.id}" data-f="label" value="${esc(it.label)}">
+    <span class="st" id="st-${it.id}">u$${Math.round(itemTotal(it)).toLocaleString('es-AR')}</span>
+    <span><button class="ic" data-act="txt" data-id="${it.id}" title="Texto / tipo / eliminar">¶</button></span>
+    <span class="iq">${q}</span>
+    ${open ? `<div class="itxt">
+      <div class="row" style="margin:4px 0"><span class="mut">tipo</span>
+        <select data-i="${it.id}" data-f="type">
+          <option value="unit" ${it.type==='unit'?'selected':''}>cantidad × precio</option>
+          <option value="jornada" ${it.type==='jornada'?'selected':''}>personas × jornadas × horas</option>
+          <option value="fixed" ${it.type==='fixed'?'selected':''}>monto fijo</option>
+        </select>
+        ${it.type==='unit' ? `<span class="mut">unidad</span><input style="width:60px" data-i="${it.id}" data-f="unit" value="${esc(it.unit)}">` : ''}
+        <button class="ic" data-act="delitem" data-b="${b.id}" data-id="${it.id}" title="Eliminar variable">eliminar</button>
+      </div>
+      <textarea data-i="${it.id}" data-f="text" placeholder="Texto que se suma a la descripción del bloque. Tokens: {cant} {dias} {horas} {pers} {s}">${esc(it.text)}</textarea>
+    </div>` : ''}
+  </div>`;
+}
+
+function renderPanel() {
+  const p = P();
+  let numI = 0;
+  const blocks = p.blocks.map((b, bi) => {
+    const label = b.numbered ? (b.on ? (NUM[numI++] || (numI)) + '.' : '—') : 'SIN N°';
+    return `<div class="blk ${b.on ? '' : 'off'}">
+      <div class="bh">
+        <input type="checkbox" data-b="${b.id}" data-f="on" ${b.on ? 'checked' : ''} title="Incluir bloque">
+        <span class="bn">${label}</span>
+        <input class="bt" data-b="${b.id}" data-f="title" value="${esc(b.title)}">
+        <span class="st" id="bt-${b.id}">u$${Math.round(blockTotal(b)).toLocaleString('es-AR')}</span>
+        <button class="ic" data-act="bup" data-id="${b.id}" title="Subir">↑</button>
+        <button class="ic" data-act="bdown" data-id="${b.id}" title="Bajar">↓</button>
+        <button class="ic" data-act="bfold" data-id="${b.id}" title="Plegar">${UI.closed['b'+b.id] ? '+' : '−'}</button>
+      </div>
+      ${UI.closed['b'+b.id] ? '' : `<div class="bbody">
+        <div class="bmeta">
+          <label><input type="checkbox" data-b="${b.id}" data-f="numbered" ${b.numbered ? 'checked' : ''}> numerado</label>
+          ${b.manual != null ? `<span class="flag">✎ texto editado a mano</span><button class="btn sm" data-act="reauto" data-id="${b.id}">↺ texto automático</button>` : '<span>texto automático</span>'}
+          <span style="flex:1"></span>
+          <button class="ic" data-act="bsave" data-id="${b.id}" title="Guardar en biblioteca">guardar en biblioteca</button>
+          <button class="ic" data-act="bdup" data-id="${b.id}">duplicar</button>
+          <button class="ic" data-act="bdel" data-id="${b.id}">eliminar</button>
+        </div>
+        <textarea class="bintro" data-b="${b.id}" data-f="intro" placeholder="Descripción base del bloque">${esc(b.intro)}</textarea>
+        ${b.items.map(it => itemHTML(b, it)).join('')}
+        <div class="addrow"><select data-act="additem" data-b="${b.id}">
+          <option value="">＋ agregar variable…</option>
+          <option value="__blank">variable vacía</option>${catOptions()}
+        </select></div>
+      </div>`}
+    </div>`;
+  }).join('');
+
+  const rentals = p.rentals.map(r => `<div class="rent">
+      <input data-r="${r.id}" data-f="desc" value="${esc(r.desc)}" placeholder="Equipo / descripción">
+      <input type="number" min="0" step="any" data-r="${r.id}" data-f="price" value="${r.price}">
+      <select data-r="${r.id}" data-f="cur"><option ${r.cur!=='ARS'?'selected':''} value="USD">USD</option><option ${r.cur==='ARS'?'selected':''} value="ARS">ARS</option></select>
+      <button class="ic" data-act="delrent" data-id="${r.id}">✕</button>
+    </div>`).join('');
+
+  $('#panel').innerHTML =
+    sec('datos', 'DATOS DEL PROYECTO', `
+      <div class="row"><label>Pestaña</label><input class="grow" data-k="name" value="${esc(p.name)}"></div>
+      <div class="row"><label>Cliente</label><input class="grow" data-k="client" value="${esc(p.client)}"></div>
+      <div class="row"><label>Ubicación</label><input class="grow" data-k="location" value="${esc(p.location)}"></div>
+      <div class="row"><label>Fecha</label><input type="date" data-k="date" value="${p.date}"></div>
+      <div class="row"><label>Título</label><input class="grow" data-k="title" value="${esc(p.title)}"></div>
+      <p class="hint">Título, subtítulo, introducción y textos también se editan directo en la hoja.</p>
+    `) +
+    sec('moneda', 'MONEDA', `
+      <div class="row"><label>Mostrar en</label>
+        <span class="seg"><button data-act="cur" data-v="USD" class="${p.currency==='USD'?'on':''}">USD</button><button data-act="cur" data-v="ARS" class="${p.currency==='ARS'?'on':''}">ARS</button></span></div>
+      <div class="row"><label>Dólar BNA venta</label>$<input type="number" min="0" step="any" style="width:90px" data-k="rate" value="${p.rate || ''}" placeholder="0"><span class="mut">ARS por USD (del día)</span></div>
+      <div class="row"><label>Precio por bloque</label><input type="checkbox" data-k="showBlockPrices" ${p.showBlockPrices ? 'checked' : ''}><span class="mut">mostrar en el PDF (si no, solo total)</span></div>
+      <p class="hint">Las tarifas se cargan en USD. Si elegís ARS, el PDF muestra el total convertido con el dólar que cargues.</p>
+    `) +
+    sec('bloques', 'BLOQUES Y VARIABLES', blocks + `
+      <div class="addrow"><select data-act="addblock">
+        <option value="">＋ agregar bloque…</option>
+        <option value="__num">bloque numerado vacío</option>
+        <option value="__free">sección sin número vacía</option>
+        ${S.lib.blocks.length ? `<optgroup label="Biblioteca">${S.lib.blocks.map(b => `<option value="${b.id}">${esc(b.title)}</option>`).join('')}</optgroup>` : ''}
+      </select></div>
+    `) +
+    sec('alquiler', 'ALQUILER DE EQUIPOS', `
+      <div class="row"><label>Incluir</label><input type="checkbox" data-k="rentOn" ${p.rentOn ? 'checked' : ''}>
+        <span class="mut" style="margin-left:14px">precio por equipo</span><input type="checkbox" data-k="showRentPrices" ${p.showRentPrices ? 'checked' : ''}></div>
+      ${rentals}
+      <button class="btn sm" data-act="addrent">＋ equipo</button>
+      <p class="hint">Si incluís alquiler, revisá la consideración "no está incluido" en la hoja.</p>
+    `) +
+    sec('ajustes', 'AJUSTES', `
+      <div class="row"><label>Descuento</label><input type="number" min="0" step="any" data-k="disc" value="${p.disc}">%<span class="mut">sobre honorarios</span></div>
+      <div class="row"><label>Recargo</label><input type="number" min="0" step="any" data-k="surcharge" value="${p.surcharge}">%<span class="mut">urgencia, etc.</span></div>
+      <div class="row"><label>IVA</label><input type="number" min="0" step="any" data-k="iva" value="${p.iva}">%</div>
+      <div class="row"><label>Redondear a</label><input type="number" min="0" step="any" style="width:80px" data-k="round" value="${p.round}"><span class="mut">ej. 50 (0 = sin redondeo)</span></div>
+    `) +
+    sec('textos', 'TEXTOS FIJOS', `
+      <p class="hint">Consideraciones, condiciones de pago y nota del BNA se editan en la hoja. Para traer los textos por defecto de la biblioteca:</p>
+      <button class="btn sm" data-act="resettexts">↺ restaurar textos de biblioteca</button>
+    `);
+}
+
+function renderTotals() {
+  const p = P(), t = totals(p);
+  const usd = v => 'u$' + Math.round(v).toLocaleString('es-AR');
+  const ars = v => p.rate > 0 ? ' · $' + Math.round(v * p.rate).toLocaleString('es-AR') : '';
+  $('#totals').innerHTML = `
+    <div class="trow"><span>Honorarios</span><span>${usd(t.hon)}${ars(t.hon)}</span></div>
+    ${p.rentOn ? `<div class="trow"><span>Alquiler de equipos</span><span>${usd(t.eq)}${ars(t.eq)}</span></div>` : ''}
+    ${t.disc ? `<div class="trow"><span>Descuento</span><span>−${usd(t.disc)}</span></div>` : ''}
+    ${t.sur ? `<div class="trow"><span>Recargo</span><span>+${usd(t.sur)}</span></div>` : ''}
+    ${t.iva ? `<div class="trow"><span>IVA</span><span>+${usd(t.iva)}</span></div>` : ''}
+    <div class="trow big"><span>TOTAL ${p.currency}</span><span>${money(t.out, p.currency)}</span></div>
+    ${p.currency === 'ARS' && !(p.rate > 0) ? '<div class="warn">Cargá el valor del dólar para ver el total en pesos.</div>' : ''}
+    ${p.rentals.some(r => r.cur === 'ARS') && p.rentOn && !(p.rate > 0) ? '<div class="warn">Hay equipos en ARS: cargá el dólar para sumarlos.</div>' : ''}
+    <div class="tact">
+      <button class="btn fill" data-act="pdf">EXPORTAR PDF</button>
+      <button class="btn" data-act="savejson">GUARDAR JSON</button>
+      <button class="btn" data-act="loadjson">CARGAR JSON</button>
+      <button class="btn" data-act="dupproj">DUPLICAR</button>
+    </div>`;
+}
+
+/* refresco liviano mientras se tipea */
+function softUpdate() {
+  const p = P();
+  p.blocks.forEach(b => {
+    const el = document.getElementById('bt-' + b.id); if (el) el.textContent = 'u$' + Math.round(blockTotal(b)).toLocaleString('es-AR');
+    b.items.forEach(it => { const s = document.getElementById('st-' + it.id); if (s) s.textContent = 'u$' + Math.round(itemTotal(it)).toLocaleString('es-AR'); });
+  });
+  renderSheet(); renderTotals();
+}
+
+/* =========================================================
+   HOJA (PDF)
+   ========================================================= */
+let LOGO_OK = false;
+(() => { const im = new Image(); im.onload = () => { LOGO_OK = true; if (typeof renderAll === 'function' && S) renderAll(); }; im.src = 'assets/logo.svg'; })();
+function logoHTML() { return LOGO_OK ? '<img src="assets/logo.svg" alt="claustro">' : '<span>claustro</span>'; }
+function headHTML(p) {
+  return `<div class="ph">
+    <div class="plogo">${logoHTML()}</div>
+    <div class="pdata">
+      Cliente: <span contenteditable data-sf="client" class="ce-empty" data-ph="—">${esc(p.client)}</span><br>
+      Ubicación: <span contenteditable data-sf="location" class="ce-empty" data-ph="—">${esc(p.location)}</span><br>
+      Fecha: <span class="clickable" data-focus="date">${fdate(p.date)}</span>
+    </div>
+  </div>`;
+}
+const ce = (f, v, cls = '', ph = '') => `<div contenteditable data-sf="${f}" class="${cls} ce-empty" data-ph="${ph}">${esc(v)}</div>`;
+
+function renderSheet() {
+  const p = P(), t = totals(p), cur = p.currency;
+  const conv = v => money(v * t.k, cur);
+  let i = 0;
+  const blocks = p.blocks.filter(b => b.on).map(b => {
+    const num = b.numbered ? `${NUM[i++] || i}. ` : '';
+    const title = b.numbered ? b.title : b.title.toUpperCase();
+    return `<div class="pblock">
+      <h3><span class="pt">${num}<span contenteditable data-sbt="${b.id}">${esc(title)}</span></span>${p.showBlockPrices ? `<span class="pp">${conv(blockTotal(b))}</span>` : ''}</h3>
+      <div class="ptext" contenteditable data-sb="${b.id}">${esc(blockText(b))}</div>
+    </div>`;
+  }).join('');
+
+  const rent = p.rentOn && p.rentals.length ? `<div class="pblock">
+      <h3><span class="pt">ALQUILER DE EQUIPAMIENTO</span>${p.showBlockPrices && !p.showRentPrices ? `<span class="pp">${conv(t.eq)}</span>` : ''}</h3>
+      ${p.rentals.map(r => `<div class="${p.showRentPrices ? 'leader' : ''} ptext"><span>${esc(r.desc)}</span>${p.showRentPrices ? `<span class="d"></span><span>${conv(rentUSD(r, p))}</span>` : ''}</div>`).join('')}
+    </div>` : '';
+
+  const adj = (t.disc || t.sur || t.iva) ? `<div class="padj">
+      <div class="leader"><span>Subtotal</span><span class="d"></span><span>${conv(t.hon + t.eq)}</span></div>
+      ${t.disc ? `<div class="leader"><span>Descuento ${p.disc}%</span><span class="d"></span><span>−${conv(t.disc)}</span></div>` : ''}
+      ${t.sur ? `<div class="leader"><span>Recargo ${p.surcharge}%</span><span class="d"></span><span>+${conv(t.sur)}</span></div>` : ''}
+      ${t.iva ? `<div class="leader"><span>IVA ${p.iva}%</span><span class="d"></span><span>+${conv(t.iva)}</span></div>` : ''}
+    </div>` : '';
+
+  const html = `<div class="paper" id="paper-budget"><table class="ptab">
+    <thead><tr><td>${headHTML(p)}</td></tr></thead>
+    <tbody><tr><td>
+      ${ce('title', p.title, 'ptitle', 'Título de la propuesta')}
+      ${ce('subtitle', p.subtitle, 'psub', 'Subtítulo')}
+      ${ce('intro', p.intro, 'pintro', 'Introducción')}
+      ${blocks}
+      ${rent}
+      <div class="pblock"><h3>CONSIDERACIONES</h3>${ce('conditions', p.conditions, 'ptext', 'Consideraciones')}</div>
+      ${adj}
+      <div class="ptotal leader"><span>Total</span><span class="d"></span><span>${money(t.out, cur)}</span></div>
+      <div class="pblock ppay"><h3>CONDICIONES DE PAGO</h3>${ce('payment', p.payment, 'ptext', 'Condiciones de pago')}</div>
+      ${ce('note', p.note, 'pnote', 'Nota')}
+    </td></tr></tbody>
+  </table></div>`;
+  const v = $('#v-budget');
+  if (v.contains(document.activeElement) && document.activeElement.isContentEditable) return; // no pisar mientras se escribe en la hoja
+  v.innerHTML = html;
+}
+
+// edición directa en la hoja
+['v-budget','v-gantt'].forEach(id => {
+  const v = document.getElementById(id);
+  v.addEventListener('input', e => {
+    const el = e.target.closest('[contenteditable]'); if (!el) return;
+    const p = P(), txt = el.innerText.replace(/\n$/, '');
+    if (el.dataset.sf) p[el.dataset.sf] = txt;
+    if (el.dataset.sb) { const b = p.blocks.find(x => x.id === el.dataset.sb); b.manual = txt; }
+    if (el.dataset.sbt) { const b = p.blocks.find(x => x.id === el.dataset.sbt); b.title = txt; }
+    save();
+  });
+  v.addEventListener('focusout', e => {
+    if (!e.target.isContentEditable) return;
+    setTimeout(() => { if (!v.contains(document.activeElement) || !document.activeElement.isContentEditable) { renderTabs(); if (UI.view === 'budget') { renderPanel(); renderSheet(); } else { renderGanttPanel(); renderGantt(); } } }, 0);
+  });
+  v.addEventListener('paste', e => {
+    if (!e.target.closest('[contenteditable]')) return;
+    e.preventDefault();
+    document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
+  });
+  v.addEventListener('keydown', e => {
+    const el = e.target.closest('[contenteditable]');
+    if (el && e.key === 'Enter' && ['client','location','title','subtitle'].includes(el.dataset.sf || '') || (el && el.dataset.sbt && e.key === 'Enter')) { e.preventDefault(); el.blur(); }
+  });
+  v.addEventListener('click', e => {
+    const f = e.target.closest('[data-focus]');
+    if (f) { UI.closed.datos = false; UI.closed.gdatos = false; renderAll(); const i = document.querySelector(`#panel [data-k="${f.dataset.focus}"]`); if (i) { i.focus(); i.showPicker && i.showPicker(); } }
+  });
+});
+
+/* =========================================================
+   EVENTOS DEL PANEL
+   ========================================================= */
+const panel = $('#panel');
+function findItem(id) { for (const b of P().blocks) { const it = b.items.find(i => i.id === id); if (it) return [b, it]; } return []; }
+
+function onField(e) {
+  const el = e.target, d = el.dataset, p = P();
+  if (d.act) return;
+  const val = el.type === 'checkbox' ? el.checked : (el.type === 'number' ? n(el.value) : el.value);
+  let structural = false;
+  if (d.k) {
+    p[d.k] = val;
+    if (d.k === 'name') renderTabs();
+    if (['rentOn'].includes(d.k)) structural = true;
+  } else if (d.i) {
+    const [b, it] = findItem(d.i); if (!it) return;
+    it[d.f] = val;
+    if (d.f === 'on') el.closest('.it').classList.toggle('off', !val);
+    if (d.f === 'type') structural = true;
+  } else if (d.b) {
+    const b = p.blocks.find(x => x.id === d.b); b[d.f] = val;
+    if (d.f === 'on' || d.f === 'numbered') structural = true;
+  } else if (d.r) {
+    const r = p.rentals.find(x => x.id === d.r); r[d.f] = val;
+  } else if (d.t) {
+    const t = p.gantt.tasks.find(x => x.id === d.t);
+    if (d.f === 'date') t.start = dnum(val) - dnum(p.gantt.start);
+    else if (d.f === 'dep') { t.dep = val || null; structural = true; }
+    else t[d.f] = val;
+    if (['who','ms'].includes(d.f)) structural = true;
+    save();
+    if (structural) { renderGanttPanel(); renderGantt(); } else softGantt();
+    return;
+  } else if (d.gs) {
+    S.lib.ganttStyle[d.gs] = val; save(); renderGantt(); return;
+  } else if (d.g) {
+    p.gantt[d.g] = val; save(); softGantt(); return;
+  } else return;
+  save();
+  if (structural && e.type === 'change') { renderPanel(); }
+  softUpdate();
+}
+panel.addEventListener('input', onField);
+panel.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.act === 'additem') {
+    const b = P().blocks.find(x => x.id === el.dataset.b);
+    const it = el.value === '__blank' ? blankItem() : itemFrom(el.value);
+    if (it) { b.items.push(it); if (el.value === '__blank') UI.openTxt[it.id] = true; }
+    save(); renderPanel(); softUpdate(); return;
+  }
+  if (el.dataset.act === 'addblock') {
+    const p = P(); let b;
+    if (el.value === '__num') b = block('Nuevo bloque', '', []);
+    else if (el.value === '__free') b = block('Nueva sección', '', [], false);
+    else { const lb = S.lib.blocks.find(x => x.id === el.value); if (lb) { b = clone(lb); b.id = uid(); b.on = true; b.items.forEach(i => i.id = uid()); } }
+    if (b) p.blocks.push(b);
+    save(); renderPanel(); softUpdate(); return;
+  }
+  if (el.type === 'checkbox' || el.tagName === 'SELECT') onField(e);
+  if (el.dataset.g || (el.dataset.t && el.dataset.f === 'date')) { renderGanttPanel(); renderGantt(); }
+});
+
+panel.addEventListener('click', e => {
+  const tg = e.target.closest('[data-toggle]');
+  if (tg) { UI.closed[tg.dataset.toggle] = !UI.closed[tg.dataset.toggle]; UI.view === 'gantt' ? renderGanttPanel() : renderPanel(); return; }
+  const a = e.target.closest('[data-act]'); if (!a || a.tagName === 'SELECT') return;
+  const p = P(), id = a.dataset.id, bi = p.blocks.findIndex(x => x.id === id), b = p.blocks[bi];
+  switch (a.dataset.act) {
+    case 'bup':   if (bi > 0) [p.blocks[bi-1], p.blocks[bi]] = [p.blocks[bi], p.blocks[bi-1]]; break;
+    case 'bdown': if (bi < p.blocks.length - 1) [p.blocks[bi+1], p.blocks[bi]] = [p.blocks[bi], p.blocks[bi+1]]; break;
+    case 'bfold': UI.closed['b'+id] = !UI.closed['b'+id]; break;
+    case 'bdel':  if (confirm(`¿Eliminar el bloque "${b.title}"?`)) p.blocks.splice(bi, 1); break;
+    case 'bdup':  { const c = clone(b); c.id = uid(); c.items.forEach(i => i.id = uid()); p.blocks.splice(bi + 1, 0, c); break; }
+    case 'bsave': { const c = clone(b); c.id = uid(); c.manual = null; c.items.forEach(i => i.id = uid());
+                    const ex = S.lib.blocks.findIndex(x => x.title === c.title);
+                    if (ex >= 0 && confirm(`Ya existe "${c.title}" en la biblioteca. ¿Reemplazarlo?`)) S.lib.blocks[ex] = c; else if (ex < 0) S.lib.blocks.push(c); else return;
+                    toast('Bloque guardado en biblioteca'); break; }
+    case 'reauto': b.manual = null; break;
+    case 'txt':   UI.openTxt[id] = !UI.openTxt[id]; break;
+    case 'delitem': { const bb = p.blocks.find(x => x.id === a.dataset.b); bb.items = bb.items.filter(i => i.id !== id); break; }
+    case 'cur':   p.currency = a.dataset.v; break;
+    case 'addrent': p.rentals.push({id:uid(), desc:'', price:0, cur:'USD'}); p.rentOn = true; break;
+    case 'delrent': p.rentals = p.rentals.filter(r => r.id !== id); break;
+    case 'resettexts': if (!confirm('¿Reemplazar consideraciones, condiciones de pago y nota por los de la biblioteca?')) return;
+                    p.conditions = S.lib.conditions; p.payment = S.lib.payment; p.note = S.lib.note; break;
+    // gantt
+    case 'tadd': p.gantt.tasks.push({id:uid(), name:'Nueva tarea', who:'claustro', dep: p.gantt.tasks.length ? p.gantt.tasks[p.gantt.tasks.length-1].id : null, start:0, lag:0, dur:1, delay:0, extra:0, ms:false}); break;
+    case 'tup':  { const ti = p.gantt.tasks.findIndex(x => x.id === id); if (ti > 0) [p.gantt.tasks[ti-1], p.gantt.tasks[ti]] = [p.gantt.tasks[ti], p.gantt.tasks[ti-1]]; break; }
+    case 'tdown':{ const ti = p.gantt.tasks.findIndex(x => x.id === id); if (ti < p.gantt.tasks.length-1) [p.gantt.tasks[ti+1], p.gantt.tasks[ti]] = [p.gantt.tasks[ti], p.gantt.tasks[ti+1]]; break; }
+    case 'tdel': { const t = p.gantt.tasks.find(x => x.id === id);
+                   p.gantt.tasks.forEach(x => { if (x.dep === id) { x.dep = t.dep; x.lag += t.lag + (t.ms ? 0 : t.dur); } });
+                   p.gantt.tasks = p.gantt.tasks.filter(x => x.id !== id); break; }
+    case 'gpreset': S.lib.ganttStyle = clone(GANTT_PRESETS[a.dataset.v]); break;
+    case 'tclear': if (!confirm('¿Poner en cero todos los atrasos y días extra?')) return; p.gantt.tasks.forEach(x => { x.delay = 0; x.extra = 0; }); break;
+    default: return;
+  }
+  save();
+  if (UI.view === 'gantt') { renderGanttPanel(); renderGantt(); } else { renderPanel(); softUpdate(); }
+});
+
+/* acciones de la barra de totales */
+$('#totals').addEventListener('click', e => {
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const p = P();
+  if (a.dataset.act === 'pdf') exportPDF();
+  if (a.dataset.act === 'savejson') downloadJSON({type:'claustro-presupuesto', version:1, project:p}, fileBase(p) + '.json');
+  if (a.dataset.act === 'loadjson') $('#file').click();
+  if (a.dataset.act === 'dupproj') { const c = clone(p); c.id = uid(); c.name = p.name + ' (copia)'; S.projects.push(c); S.active = c.id; save(); renderAll(); toast('Duplicado'); }
+});
+
+/* =========================================================
+   JSON
+   ========================================================= */
+function fileBase(p) {
+  const s = x => String(x || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '_');
+  return ['Presupuesto', s(p.client) || s(p.name), fdate(p.date).replace(/\./g, '-')].filter(Boolean).join('_');
+}
+function downloadJSON(obj, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], {type:'application/json'}));
+  a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('#file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const d = JSON.parse(r.result);
+      if (d.type === 'claustro-backup' && d.data) {
+        if (!confirm('Esto es un backup completo: reemplaza TODOS los presupuestos y la biblioteca. ¿Continuar?')) return;
+        S = d.data; save(); renderAll(); toast('Backup restaurado'); return;
+      }
+      const proj = d.project || d;
+      if (!proj.blocks) throw 0;
+      proj.id = uid();
+      S.projects.push(proj); S.active = proj.id; save(); renderAll(); toast('Presupuesto cargado');
+    } catch(err) { alert('El archivo no es un presupuesto válido.'); }
+  };
+  r.readAsText(f); e.target.value = '';
+});
+
+/* =========================================================
+   PDF (impresión del navegador → "Guardar como PDF")
+   ========================================================= */
+function exportPDF() {
+  const p = P(), gantt = UI.view === 'gantt';
+  if (document.activeElement) document.activeElement.blur();
+  if (gantt) renderGantt(); else renderSheet();
+  $('#pagestyle').textContent = gantt
+    ? `@page{size:A4 landscape;margin:0} @media print{html,body{background:${S.lib.ganttStyle.bg}!important}}`
+    : '@page{size:A4 portrait;margin:14mm 17mm}';
+  document.body.classList.toggle('print-gantt', gantt);
+  const old = document.title;
+  document.title = (gantt ? fileBase(p).replace('Presupuesto', 'Calendario') : fileBase(p));
+  setTimeout(() => { window.print(); document.title = old; }, 60);
+}
+
+/* =========================================================
+   CALENDARIO / GANTT
+   ========================================================= */
+function schedule(p) {
+  const base = dnum(p.gantt.start), map = {}, byId = {};
+  p.gantt.tasks.forEach(t => byId[t.id] = t);
+  function calc(t, seen) {
+    if (map[t.id]) return map[t.id];
+    const dur = t.ms ? 0 : n(t.dur), ext = t.ms ? 0 : n(t.extra);
+    let ps, rs;
+    const dep = t.dep && byId[t.dep] && !seen.has(t.dep) ? byId[t.dep] : null;
+    if (dep) { seen.add(t.id); const d = calc(dep, seen); ps = d.pe + n(t.lag); rs = d.re + n(t.lag) + n(t.delay); }
+    else { ps = base + n(t.start); rs = ps + n(t.delay); }
+    return (map[t.id] = {ps, pe: ps + dur, rs, re: rs + dur + ext});
+  }
+  p.gantt.tasks.forEach(t => calc(t, new Set([t.id])));
+  return map;
+}
+const endInc = (t, s, real = true) => t.ms ? (real ? s.rs : s.ps) : Math.max((real ? s.re : s.pe) - 1, real ? s.rs : s.ps);
+function lastDay(p, sc, real = true) { return Math.max(dnum(p.gantt.start), ...p.gantt.tasks.map(t => endInc(t, sc[t.id], real))); }
+function rangeTxt(a, b) { return a === b ? fshort(a) : fshort(a) + ' → ' + fshort(b); }
+function r3HTML(t, s) {
+  const sh = endInc(t, s) - endInc(t, s, false), moved = sh || s.rs !== s.ps;
+  return `plan ${rangeTxt(s.ps, endInc(t, s, false))} · real <b style="color:${moved ? 'var(--red)' : 'var(--fg)'}">${rangeTxt(s.rs, endInc(t, s))}</b>${sh ? ` <span class="red">(${sh > 0 ? '+' : ''}${sh}d)</span>` : ''}`;
+}
+function ganttSummary(p, sc) {
+  const g = p.gantt, re = lastDay(p, sc), pe = lastDay(p, sc, false), late = re - dnum(g.end);
+  return `Final planificado: <b>${fdate(diso(pe))}</b><br>Final real: <b class="${late > 0 ? 'red' : ''}">${fdate(diso(re))}</b>${late > 0 ? `<span class="red"> · ${late} día${late > 1 ? 's' : ''} después de lo pactado</span>` : ''}`;
+}
+function softGantt() {
+  const p = P(), sc = schedule(p);
+  p.gantt.tasks.forEach(t => { const el = document.getElementById('r3-' + t.id); if (el) el.innerHTML = r3HTML(t, sc[t.id]); });
+  const gs = document.getElementById('gsum'); if (gs) gs.innerHTML = ganttSummary(p, sc);
+  renderGantt();
+}
+function descendants(p, id) {
+  const out = new Set([id]); let grow = true;
+  while (grow) { grow = false; p.gantt.tasks.forEach(t => { if (t.dep && out.has(t.dep) && !out.has(t.id)) { out.add(t.id); grow = true; } }); }
+  return out;
+}
+
+function ganttStyleHTML() {
+  const g = S.lib.ganttStyle;
+  const col = (k, l) => `<label>${l}<input type="color" data-gs="${k}" value="${g[k]}"></label>`;
+  return `<div class="colors">
+      ${col('bg','Fondo')}${col('grid','Grilla')}${col('text','Texto')}${col('marks','Marcas')}
+      ${col('claustro','Claustro')}${col('cliente','Cliente')}${col('plan','Planificado')}${col('weekend','Fin de semana')}
+    </div>
+    <div class="row" style="margin-top:12px"><label>Grosor de línea</label><input type="number" min="0" max="4" step="0.5" data-gs="line" value="${g.line}">px</div>
+    <div class="row"><label>Celda máx.</label><input type="number" min="3" max="20" step="0.5" data-gs="cell" value="${g.cell}">mm</div>
+    <div class="row"><label>Cuadradito</label><input type="number" min="10" max="100" step="5" data-gs="fill" value="${g.fill ?? 100}">%<span class="mut">tamaño dentro de la celda</span></div>
+    <div class="row"><label>Ancho etiquetas</label><input type="number" min="25" max="120" data-gs="labelW" value="${g.labelW}">mm</div>
+    <div class="row"><label>Fines de semana</label><input type="checkbox" data-gs="weekends" ${g.weekends ? 'checked' : ''}><span class="mut">marcar columnas</span></div>
+    <div class="addrow"><span class="mut" style="align-self:center">presets</span>
+      <button class="btn sm" data-act="gpreset" data-v="negro">negro</button>
+      <button class="btn sm" data-act="gpreset" data-v="papel">papel</button>
+      <button class="btn sm" data-act="gpreset" data-v="suave">suave</button></div>
+    <p class="hint">Cuadrado lleno = días reales · cuadrado punteado = lo planificado · estrella = entrega/hito. La estética se aplica a todos los proyectos.</p>`;
+}
+function renderGanttPanel() {
+  const p = P(), g = p.gantt, sc = schedule(p);
+  const tasks = g.tasks.map(t => {
+    const s = sc[t.id], bad = descendants(p, t.id);
+    const opts = g.tasks.filter(x => !bad.has(x.id)).map(x => `<option value="${x.id}" ${t.dep === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
+    return `<div class="task ${t.who}">
+      <div class="r1">
+        <input class="tn" data-t="${t.id}" data-f="name" value="${esc(t.name)}">
+        <select data-t="${t.id}" data-f="who"><option value="claustro" ${t.who==='claustro'?'selected':''}>Claustro</option><option value="cliente" ${t.who==='cliente'?'selected':''}>Cliente</option></select>
+        <button class="ic" data-act="tup" data-id="${t.id}">↑</button><button class="ic" data-act="tdown" data-id="${t.id}">↓</button><button class="ic" data-act="tdel" data-id="${t.id}">✕</button>
+      </div>
+      <div class="r2">
+        <label>después de <select data-t="${t.id}" data-f="dep"><option value="">— fecha fija —</option>${opts}</select></label>
+        ${t.dep ? `<label>+<input type="number" data-t="${t.id}" data-f="lag" value="${t.lag}">d</label>`
+                : `<label>inicio <input type="date" data-t="${t.id}" data-f="date" value="${diso(dnum(g.start) + n(t.start))}"></label>`}
+        <label><input type="checkbox" data-t="${t.id}" data-f="ms" ${t.ms ? 'checked' : ''}>entrega/hito</label>
+        ${t.ms ? '' : `<label>duración <input type="number" min="0" data-t="${t.id}" data-f="dur" value="${t.dur}">d</label>`}
+      </div>
+      <div class="r2">
+        <label class="red">atraso <input type="number" data-t="${t.id}" data-f="delay" value="${t.delay}">d</label>
+        ${t.ms ? '' : `<label class="red">días extra <input type="number" data-t="${t.id}" data-f="extra" value="${t.extra}">d</label>`}
+      </div>
+      <div class="r3 mut" id="r3-${t.id}">${r3HTML(t, s)}</div>
+    </div>`;
+  }).join('');
+
+  $('#panel').innerHTML =
+    sec('gdatos', 'PROYECTO', `
+      <div class="row"><label>Inicio</label><input type="date" data-g="start" value="${g.start}"></div>
+      <div class="row"><label>Final pactado</label><input type="date" data-g="end" value="${g.end}"></div>
+      <div class="gsum" id="gsum">${ganttSummary(p, sc)}</div>
+      <p class="hint">Cada tarea puede ir "después de" otra: si se atrasa una entrega del cliente, todo lo que depende de ella se corre solo. Los cuadrados punteados son lo planificado; los llenos, lo real.</p>
+    `) +
+    sec('gestetica', 'ESTÉTICA DE LA GRILLA', ganttStyleHTML()) +
+    sec('gtareas', 'TAREAS Y ENTREGAS', tasks + `
+      <div class="addrow"><button class="btn sm" data-act="tadd">＋ tarea</button><button class="btn sm" data-act="tclear">↺ volver al plan</button></div>
+    `);
+}
+
+function renderGantt() {
+  const p = P(), g = p.gantt, st = S.lib.ganttStyle, sc = schedule(p), vals = Object.values(sc);
+  const s0 = dnum(g.start), en = dnum(g.end), td = dnum(todayISO());
+  const lo = Math.min(s0, ...vals.map(s => Math.min(s.ps, s.rs)));
+  const hi = Math.max(en, ...g.tasks.map(t => Math.max(endInc(t, sc[t.id]), endInc(t, sc[t.id], false))));
+  const days = []; for (let d = lo; d <= hi; d++) days.push(d);
+  const DOW = ['D','L','M','M','J','V','S'];
+  const isWe = d => { const w = new Date(d * 864e5).getUTCDay(); return st.weekends && (w === 0 || w === 6); };
+
+  // cabecera: meses
+  let h = `<div class="lab"></div>`, run = null;
+  days.forEach((d, i) => {
+    const m = new Date(d * 864e5).getUTCMonth();
+    if (!run || run.m !== m) { run = {m, start:i, len:0, d}; (h += `@@M${i}@@`); }
+    run.len++;
+    if (i === days.length - 1 || new Date((d + 1) * 864e5).getUTCMonth() !== m) {
+      const dt = new Date(run.d * 864e5);
+      h = h.replace(`@@M${run.start}@@`, `<div class="hd mo" style="grid-column:span ${run.len}">${run.len > 2 ? MESES[m] + ' ' + String(dt.getUTCFullYear()).slice(2) : ''}</div>`);
+    }
+  });
+  // días y día de semana
+  h += `<div class="lab"><span>fecha</span></div>` + days.map(d => {
+    const cls = (d === s0 || d === en) ? 'mk' : (isWe(d) ? 'we' : '');
+    return `<div class="hd c ${cls} ${d === td ? 'tdy' : ''}">${new Date(d * 864e5).getUTCDate()}</div>`;
+  }).join('');
+  h += `<div class="lab"></div>` + days.map(d => `<div class="hd c ${isWe(d) ? 'we' : ''}">${DOW[new Date(d * 864e5).getUTCDay()]}</div>`).join('');
+
+  // filas
+  g.tasks.forEach(t => {
+    const s = sc[t.id], re = endInc(t, s), pe = endInc(t, s, false), sh = re - pe;
+    h += `<div class="lab"><b>${esc(t.name)}</b><span>${t.who === 'cliente' ? 'Cliente' : 'Claustro'} · ${rangeTxt(s.rs, re).replace(' → ', '–')}${sh ? ` <span class="dl">${sh > 0 ? '+' : ''}${sh}d</span>` : ''}</span></div>`;
+    h += days.map(d => {
+      const cls = ['c'];
+      if (t.ms) {
+        if (d === s.rs) cls.push('ms', t.who);
+        else if (d === s.ps) cls.push('pms');
+      } else {
+        const real = d >= s.rs && d <= re, plan = d >= s.ps && d <= pe;
+        if (real) cls.push('f-' + t.who); else if (plan) cls.push('pl');
+      }
+      if (cls.length === 1 && isWe(d)) cls.push('we');
+      if (d === td) cls.push('tdy');
+      return `<div class="${cls.join(' ')}"></div>`;
+    }).join('');
+  });
+
+  const vars = `--gb:${st.bg};--gg:${st.grid};--gt:${st.text};--gc:${st.claustro};--gk:${st.cliente};--gp:${st.plan};--gw:${st.weekend};--gm:${st.marks};--gl:${n(st.line)}px;--gi:${((100 - Math.min(Math.max(n(st.fill ?? 100), 10), 100)) / 2).toFixed(1)}%`;
+  const cols = `grid-template-columns:${n(st.labelW)}mm repeat(${days.length}, minmax(0, ${n(st.cell)}mm))`;
+  const realEnd = lastDay(p, sc), late = realEnd - en;
+  $('#v-gantt').innerHTML = `<div class="paper land gpaper" id="paper-gantt" style="${vars}"><table class="ptab">
+    <thead><tr><td>${headHTML(p)}</td></tr></thead>
+    <tbody><tr><td>
+      <div class="gtitle"><h1>Calendario de producción · <span contenteditable data-sf="title">${esc(p.title)}</span></h1>
+        <div class="glegend"><span><i style="background:var(--gc);border-color:var(--gb)"></i>Claustro</span><span><i style="background:var(--gk)"></i>Cliente</span><span><i style="background:var(--gb);border:1px dashed var(--gp)"></i>Planificado</span><span><span class="star"></span>Entrega</span><span><i style="background:var(--gm)"></i>Inicio / final pactado</span></div></div>
+      <div class="gx" style="${cols}">${h}</div>
+      <div class="gfoot"><span>Inicio: <b>${fdate(g.start)}</b></span><span>Final pactado: <b>${fdate(g.end)}</b></span>
+        <span>Final real: <b style="${late > 0 ? 'color:var(--gm)' : ''}">${fdate(diso(realEnd))}</b>${late > 0 ? ` (+${late}d)` : ''}</span></div>
+    </td></tr></tbody></table></div>`;
+}
+
+/* =========================================================
+   BIBLIOTECA
+   ========================================================= */
+function renderLib() {
+  const L = S.lib;
+  $('#v-lib').innerHTML = `<div class="lib">
+    <div>
+      <div class="card">
+        <h2>TARIFAS (USD) <button class="btn sm" data-lact="addcat">＋ tarifa</button></h2>
+        <p class="hint">Valores base para nuevas variables. Cambiarlos no modifica presupuestos ya armados.</p>
+        <div class="cat h"><span>grupo</span><span>nombre</span><span>tipo</span><span>unidad</span><span>u$</span><span></span></div>
+        ${L.catalog.map(c => `<div class="cat">
+          <input data-c="${c.id}" data-f="cat" value="${esc(c.cat)}">
+          <input data-c="${c.id}" data-f="label" value="${esc(c.label)}">
+          <select data-c="${c.id}" data-f="type">
+            <option value="unit" ${c.type==='unit'?'selected':''}>cant × precio</option>
+            <option value="jornada" ${c.type==='jornada'?'selected':''}>jornada (h)</option>
+            <option value="fixed" ${c.type==='fixed'?'selected':''}>fijo</option></select>
+          <input data-c="${c.id}" data-f="unit" value="${esc(c.unit)}" ${c.type!=='unit'?'disabled':''}>
+          <input type="number" min="0" step="any" data-c="${c.id}" data-f="price" value="${c.price}">
+          <button class="ic" data-lact="delcat" data-id="${c.id}">✕</button>
+          <span></span><input class="ctext" data-c="${c.id}" data-f="text" value="${esc(c.text)}" placeholder="texto para la descripción (opcional) · tokens {cant} {dias} {horas} {pers} {s}">
+        </div>`).join('')}
+        <div style="margin-top:10px"><button class="btn sm" data-lact="resetcat">↺ restaurar tarifas de ejemplo</button></div>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>BLOQUES GUARDADOS</h2>
+        <p class="hint">Se guardan desde cada bloque con "guardar en biblioteca" y se agregan con "＋ agregar bloque".</p>
+        ${L.blocks.length ? L.blocks.map(b => `<div class="lb"><span>${esc(b.title)} <span class="mut">· ${b.items.length} var.</span></span><button class="ic" data-lact="delblk" data-id="${b.id}">✕</button></div>`).join('') : '<p class="mut">Todavía no hay bloques guardados.</p>'}
+      </div>
+      <div class="card">
+        <h2>TEXTOS POR DEFECTO</h2>
+        <p class="hint">Se usan en cada presupuesto nuevo.</p>
+        <div class="lbl" style="margin:8px 0 4px">Consideraciones</div><textarea data-lt="conditions" rows="7">${esc(L.conditions)}</textarea>
+        <div class="lbl" style="margin:12px 0 4px">Condiciones de pago</div><textarea data-lt="payment" rows="4">${esc(L.payment)}</textarea>
+        <div class="lbl" style="margin:12px 0 4px">Nota de conversión (BNA)</div><textarea data-lt="note" rows="3">${esc(L.note)}</textarea>
+      </div>
+      <div class="card">
+        <h2>BACKUP</h2>
+        <p class="hint">Todo se guarda solo en este navegador. Descargá un backup seguido (presupuestos + biblioteca) para no perder nada o pasarlo a otra compu.</p>
+        <button class="btn" data-lact="backup">DESCARGAR BACKUP</button>
+        <button class="btn" data-lact="restore">RESTAURAR BACKUP</button>
+      </div>
+    </div>
+  </div>`;
+}
+const vlib = $('#v-lib');
+vlib.addEventListener('input', e => {
+  const d = e.target.dataset;
+  if (d.c) { const c = S.lib.catalog.find(x => x.id === d.c); c[d.f] = e.target.type === 'number' ? n(e.target.value) : e.target.value; }
+  if (d.lt) S.lib[d.lt] = e.target.value;
+  save();
+});
+vlib.addEventListener('change', e => { if (e.target.dataset.f === 'type') renderLib(); });
+vlib.addEventListener('click', e => {
+  const a = e.target.closest('[data-lact]'); if (!a) return;
+  const L = S.lib, id = a.dataset.id;
+  switch (a.dataset.lact) {
+    case 'addcat': L.catalog.push({id:'t_' + uid(), cat:'Otros', label:'Nueva tarifa', type:'unit', unit:'h', price:0, text:''}); break;
+    case 'delcat': L.catalog = L.catalog.filter(c => c.id !== id); break;
+    case 'resetcat': if (!confirm('¿Reemplazar todas las tarifas por las de ejemplo?')) return; L.catalog = clone(DEFAULT_CATALOG); break;
+    case 'delblk': if (!confirm('¿Eliminar este bloque de la biblioteca?')) return; L.blocks = L.blocks.filter(b => b.id !== id); break;
+    case 'backup': downloadJSON({type:'claustro-backup', version:1, date:todayISO(), data:S}, `Claustro_backup_${todayISO()}.json`); return;
+    case 'restore': $('#file').click(); return;
+  }
+  save(); renderLib();
+});
+
+/* atajo: Ctrl/Cmd+S guarda JSON del presupuesto activo */
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); downloadJSON({type:'claustro-presupuesto', version:1, project:P()}, fileBase(P()) + '.json'); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); exportPDF(); }
+});
+window.addEventListener('afterprint', () => { $('#pagestyle').textContent = '@page{size:A4 portrait;margin:14mm 17mm}'; document.body.classList.remove('print-gantt'); });
+
+S = load(); if (!S) init();
+if (!S.lib.ganttStyle) S.lib.ganttStyle = clone(GANTT_PRESETS.negro);
+if (S.lib.ganttStyle.v !== 3) { Object.assign(S.lib.ganttStyle, {cell:7, labelW:58, fill:100, v:3}); }
+renderAll();
+</script>
+</body>
+</html>
