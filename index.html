@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Claustro · Presupuestos</title>
 <!--
-  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v1.3
+  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v1.5
   Archivos opcionales (misma carpeta que este index.html):
     assets/logo.svg      → logo para el PDF (si no existe, se usa el texto "claustro")
     assets/logo-ui.svg   → logo para la interfaz (si no existe, se usa texto)
@@ -377,19 +377,12 @@ function templateBlocks() {
 function todayISO() { const d = new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); }
 
 function templateGantt() {
+  const mk = x => Object.assign({id:uid(), name:'', who:'claustro', dep:null, start:0, lag:0, dur:1, delay:0, extra:0, ms:false}, x);
   const t = [
-    {name:'Entrega de materiales y guion', who:'cliente',  start:3},
-    {name:'Edición y animación',           who:'claustro', dur:7},
-    {name:'Entrega 1ª versión',            who:'claustro', ms:true},
-    {name:'Devolución del cliente',        who:'cliente',  dur:2},
-    {name:'Ajustes (rondas 1 y 2)',        who:'claustro', dur:3},
-    {name:'Entrega final',                 who:'claustro', ms:true},
-    {name:'Montaje y ensayo',              who:'claustro', dur:2},
-    {name:'Evento',                        who:'claustro', ms:true},
-  ].map(x => Object.assign({id:uid(), name:'', who:'claustro', dep:null, start:0, lag:0, dur:1, delay:0, extra:0, ms:false}, x));
-  for (let i = 1; i < t.length; i++) t[i].dep = t[i-1].id;
-  t[t.length-1].ms = true;
-  return {start: todayISO(), end: addDays(todayISO(), 21), tasks: t};
+    mk({name:'Entrega de materiales y guion', who:'cliente', start:2, role:'materials'}),
+    mk({name:'Entrega final / evento', who:'claustro', ms:true, role:'end'}),
+  ];
+  return {start: todayISO(), end: addDays(todayISO(), 21), hpd: 6, tasks: t};
 }
 
 function newProject(name) {
@@ -587,6 +580,7 @@ function renderPanel() {
       ${UI.closed['b'+b.id] ? '' : `<div class="bbody">
         <div class="bmeta">
           <label><input type="checkbox" data-b="${b.id}" data-f="numbered" ${b.numbered ? 'checked' : ''}> numerado</label>
+          <label><input type="checkbox" data-b="${b.id}" data-f="cal" ${!b.noCal ? 'checked' : ''}> en calendario</label>
           ${b.manual != null ? `<span class="flag">✎ texto editado a mano</span><button class="btn sm" data-act="reauto" data-id="${b.id}">↺ texto automático</button>` : '<span>texto automático</span>'}
           <span style="flex:1"></span>
           <button class="ic" data-act="bsave" data-id="${b.id}" title="Guardar en biblioteca">guardar en biblioteca</button>
@@ -798,15 +792,15 @@ function onField(e) {
     if (d.f === 'on') el.closest('.it').classList.toggle('off', !val);
     if (d.f === 'type') structural = true;
   } else if (d.b) {
-    const b = p.blocks.find(x => x.id === d.b); b[d.f] = val;
+    const b = p.blocks.find(x => x.id === d.b); if (d.f === 'cal') b.noCal = !val; else b[d.f] = val;
     if (d.f === 'on' || d.f === 'numbered') structural = true;
   } else if (d.r) {
     const r = p.rentals.find(x => x.id === d.r); r[d.f] = val;
   } else if (d.t) {
     const t = p.gantt.tasks.find(x => x.id === d.t);
     if (d.f === 'date') t.start = dnum(val) - dnum(p.gantt.start);
-    else if (d.f === 'dep') { t.dep = val || null; structural = true; }
-    else t[d.f] = val;
+    else if (d.f === 'dep') { t.dep = val || null; t.depManual = true; structural = true; }
+    else { t[d.f] = val; if (d.f === 'dur') t.autoDur = false; if (d.f === 'dep') t.depManual = true; }
     if (['who','ms'].includes(d.f)) structural = true;
     save();
     if (structural) { renderGanttPanel(); renderGantt(); } else softGantt();
@@ -814,7 +808,9 @@ function onField(e) {
   } else if (d.gs) {
     S.lib.ganttStyle[d.gs] = val; save(); renderGantt(); return;
   } else if (d.g) {
-    p.gantt[d.g] = val; save(); softGantt(); return;
+    p.gantt[d.g] = val; if (d.g === 'hpd') syncGantt(p);
+    if (dnum(p.gantt.end) < dnum(p.gantt.start)) p.gantt.end = p.gantt.start; UI.fitOk = null;
+    save(); if (e.type === 'change') { renderGanttPanel(); renderGantt(); } else softGantt(); return;
   } else return;
   save();
   if (structural && e.type === 'change') { renderPanel(); }
@@ -869,8 +865,11 @@ panel.addEventListener('click', e => {
     case 'tup':  { const ti = p.gantt.tasks.findIndex(x => x.id === id); if (ti > 0) [p.gantt.tasks[ti-1], p.gantt.tasks[ti]] = [p.gantt.tasks[ti], p.gantt.tasks[ti-1]]; break; }
     case 'tdown':{ const ti = p.gantt.tasks.findIndex(x => x.id === id); if (ti < p.gantt.tasks.length-1) [p.gantt.tasks[ti+1], p.gantt.tasks[ti]] = [p.gantt.tasks[ti], p.gantt.tasks[ti+1]]; break; }
     case 'tdel': { const t = p.gantt.tasks.find(x => x.id === id);
+                   if (t.src) { const bb = p.blocks.find(x => x.id === t.src); if (bb) bb.noCal = true; }
                    p.gantt.tasks.forEach(x => { if (x.dep === id) { x.dep = t.dep; x.lag += t.lag + (t.ms ? 0 : t.dur); } });
                    p.gantt.tasks = p.gantt.tasks.filter(x => x.id !== id); break; }
+    case 'tauto': { const t = p.gantt.tasks.find(x => x.id === id); t.autoDur = true; break; }
+    case 'gfit': UI.fitOk = fitGantt(p); break;
     case 'gpreset': S.lib.ganttStyle = clone(GANTT_PRESETS[a.dataset.v]); break;
     case 'tclear': if (!confirm('¿Poner en cero todos los atrasos y días extra?')) return; p.gantt.tasks.forEach(x => { x.delay = 0; x.extra = 0; }); break;
     default: return;
@@ -965,6 +964,81 @@ function ganttSummary(p, sc) {
   const g = p.gantt, re = lastDay(p, sc), pe = lastDay(p, sc, false), late = re - dnum(g.end);
   return `Final planificado: <b>${fdate(diso(pe))}</b><br>Final real: <b class="${late > 0 ? 'red' : ''}">${fdate(diso(re))}</b>${late > 0 ? `<span class="red"> · ${late} día${late > 1 ? 's' : ''} después de lo pactado</span>` : ''}`;
 }
+// Pasa los bloques activos del presupuesto al calendario (una tarea por bloque)
+const HOUR_UNITS = ['h','hs','hora','horas','meet','meets'];
+function blockDays(b, hpd) {
+  let hours = 0, days = 0;
+  b.items.filter(i => i.on).forEach(i => {
+    if (i.type === 'jornada') days += n(i.days);
+    else if (i.type === 'unit') hours += HOUR_UNITS.includes(String(i.unit).toLowerCase().trim()) ? n(i.qty) : n(i.qty) * hpd;
+  });
+  return Math.max(1, Math.ceil(hours / Math.max(hpd, 1)) + days);
+}
+function syncGantt(p) {
+  const g = p.gantt; if (!g.hpd) g.hpd = 6;
+  const hasTime = b => b.items.some(i => i.on && i.type !== 'fixed');
+  const blocks = p.blocks.filter(b => b.on && !b.noCal && hasTime(b));
+  const ids = new Set(blocks.map(b => b.id));
+  // quitar tareas de bloques que ya no están
+  g.tasks.filter(t => t.src && !ids.has(t.src)).forEach(t => {
+    g.tasks.forEach(x => { if (x.dep === t.id) { x.dep = t.dep; x.lag = n(x.lag) + n(t.lag); } });
+    g.tasks = g.tasks.filter(x => x.id !== t.id);
+  });
+  let prev = null;
+  const mat = g.tasks.find(t => t.role === 'materials');
+  const end = g.tasks.find(t => t.role === 'end');
+  blocks.forEach(b => {
+    let t = g.tasks.find(x => x.src === b.id);
+    if (!t) {
+      t = {id:uid(), src:b.id, name:b.title, who:'claustro', dep: prev ? prev.id : (mat ? mat.id : null), start:0, lag:0, dur:1, delay:0, extra:0, ms:false, autoDur:true};
+      const idx = end ? g.tasks.indexOf(end) : g.tasks.length;
+      const after = prev ? g.tasks.indexOf(prev) + 1 : idx;
+      g.tasks.splice(Math.min(after, idx < 0 ? g.tasks.length : idx), 0, t);
+    }
+    t.name = b.title;
+    if (t.autoDur !== false) t.dur = blockDays(b, n(g.hpd));
+    prev = t;
+  });
+  if (end && prev && end.dep !== prev.id && !end.depManual) end.dep = prev.id;
+}
+
+// Reescala lo PLANIFICADO para que entre exacto entre inicio y final pactado (los atrasos reales se mantienen)
+function fitGantt(p) {
+  const g = p.gantt, s0 = dnum(g.start), T = dnum(g.end) - s0 + 1;
+  if (T < 1 || !g.tasks.length) return false;
+  const span = () => lastDay(p, schedule(p), false) - s0 + 1;
+  const L = span(); if (L <= 0) return false;
+  const f = T / L;
+  g.tasks.forEach(t => {
+    if (!t.dep) t.start = Math.max(0, Math.round(n(t.start) * f));
+    else t.lag = Math.max(0, Math.round(n(t.lag) * f));
+    if (!t.ms) t.dur = Math.max(1, Math.round(n(t.dur) * f));
+  });
+  const chain = () => { // camino que define el final
+    const sc = schedule(p), byId = {}; g.tasks.forEach(t => byId[t.id] = t);
+    let last = g.tasks.reduce((a, t) => endInc(t, sc[t.id], false) > endInc(a, sc[a.id], false) ? t : a, g.tasks[0]);
+    const out = [], seen = new Set();
+    while (last && !seen.has(last.id)) { seen.add(last.id); out.push(last); last = last.dep ? byId[last.dep] : null; }
+    return out;
+  };
+  for (let k = 0; k < 400; k++) {
+    const e = span(); if (e === T) break;
+    const c = chain();
+    if (e > T) {
+      const d = c.filter(t => !t.ms && t.dur > 1).sort((a, b) => b.dur - a.dur)[0];
+      if (d) { d.dur--; continue; }
+      const l = c.filter(t => t.dep && t.lag > 0).sort((a, b) => b.lag - a.lag)[0];
+      if (l) { l.lag--; continue; }
+      const h = c.find(t => !t.dep && t.start > 0);
+      if (h) { h.start--; continue; }
+      return false;
+    } else {
+      const d = c.filter(t => !t.ms).sort((a, b) => b.dur - a.dur)[0];
+      if (!d) break; d.dur++;
+    }
+  }
+  return span() <= T;
+}
 function softGantt() {
   const p = P(), sc = schedule(p);
   p.gantt.tasks.forEach(t => { const el = document.getElementById('r3-' + t.id); if (el) el.innerHTML = r3HTML(t, sc[t.id]); });
@@ -996,13 +1070,15 @@ function ganttStyleHTML() {
     <p class="hint">Cuadrado lleno = días reales · cuadrado punteado = lo planificado · estrella = entrega/hito. La estética se aplica a todos los proyectos.</p>`;
 }
 function renderGanttPanel() {
+  syncGantt(P()); save();
   const p = P(), g = p.gantt, sc = schedule(p);
   const tasks = g.tasks.map(t => {
     const s = sc[t.id], bad = descendants(p, t.id);
     const opts = g.tasks.filter(x => !bad.has(x.id)).map(x => `<option value="${x.id}" ${t.dep === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('');
     return `<div class="task ${t.who}">
       <div class="r1">
-        <input class="tn" data-t="${t.id}" data-f="name" value="${esc(t.name)}">
+        ${t.src ? '<span class="red" title="Viene de un bloque del presupuesto">↻</span>' : ''}
+        <input class="tn" data-t="${t.id}" data-f="name" value="${esc(t.name)}" ${t.src ? 'readonly title="El nombre viene del bloque del presupuesto"' : ''}>
         <select data-t="${t.id}" data-f="who"><option value="claustro" ${t.who==='claustro'?'selected':''}>Claustro</option><option value="cliente" ${t.who==='cliente'?'selected':''}>Cliente</option></select>
         <button class="ic" data-act="tup" data-id="${t.id}">↑</button><button class="ic" data-act="tdown" data-id="${t.id}">↓</button><button class="ic" data-act="tdel" data-id="${t.id}">✕</button>
       </div>
@@ -1012,6 +1088,7 @@ function renderGanttPanel() {
                 : `<label>inicio <input type="date" data-t="${t.id}" data-f="date" value="${diso(dnum(g.start) + n(t.start))}"></label>`}
         <label><input type="checkbox" data-t="${t.id}" data-f="ms" ${t.ms ? 'checked' : ''}>entrega/hito</label>
         ${t.ms ? '' : `<label>duración <input type="number" min="0" data-t="${t.id}" data-f="dur" value="${t.dur}">d</label>`}
+        ${t.src && !t.ms ? (t.autoDur !== false ? '<span class="mut">auto (según horas)</span>' : `<button class="btn sm" data-act="tauto" data-id="${t.id}">↺ duración auto</button>`) : ''}
       </div>
       <div class="r2">
         <label class="red">atraso <input type="number" data-t="${t.id}" data-f="delay" value="${t.delay}">d</label>
@@ -1025,8 +1102,11 @@ function renderGanttPanel() {
     sec('gdatos', 'PROYECTO', `
       <div class="row"><label>Inicio</label><input type="date" data-g="start" value="${g.start}"></div>
       <div class="row"><label>Final pactado</label><input type="date" data-g="end" value="${g.end}"></div>
+      <div class="row"><label>Horas de estudio/día</label><input type="number" min="1" max="16" data-g="hpd" value="${g.hpd || 6}"><span class="mut">para pasar horas a días</span></div>
       <div class="gsum" id="gsum">${ganttSummary(p, sc)}</div>
-      <p class="hint">Cada tarea puede ir "después de" otra: si se atrasa una entrega del cliente, todo lo que depende de ella se corre solo. Los cuadrados punteados son lo planificado; los llenos, lo real.</p>
+      ${UI.fitOk === false ? '<div class="warn">Las tareas no entran en ese período ni con 1 día cada una: sacá tareas o alargá el final.</div>' : ''}
+      <div class="addrow"><button class="btn sm" data-act="gfit">↔ ajustar tareas a inicio–final</button></div>
+      <p class="hint">Los bloques activos del presupuesto aparecen solos como tareas (↻), con duración según sus horas. Con "ajustar tareas" lo planificado se reacomoda para entrar entre inicio y final (los atrasos se mantienen). Cada tarea puede ir "después de" otra: si se atrasa una entrega del cliente, todo lo que depende de ella se corre solo. Los cuadrados punteados son lo planificado; los llenos, lo real.</p>
     `) +
     sec('gestetica', 'ESTÉTICA DE LA GRILLA', ganttStyleHTML()) +
     sec('gtareas', 'TAREAS Y ENTREGAS', tasks + `
