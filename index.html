@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Claustro · Presupuestos</title>
 <!--
-  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v1.6
+  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v1.8
   Archivos opcionales (misma carpeta que este index.html):
     assets/logo.svg      → logo para el PDF (si no existe, se usa el texto "claustro")
     assets/logo-ui.svg   → logo para la interfaz (si no existe, se usa texto)
@@ -354,8 +354,8 @@ function itemFrom(catId, over = {}) {
 function blankItem() {
   return {id:uid(), ref:null, label:'Nueva variable', type:'unit', unit:'h', price:0, text:'', qty:1, pers:1, days:1, hours:8, on:true};
 }
-function block(title, intro, items, numbered = true) {
-  return {id:uid(), on:true, numbered, title, intro, items, manual:null};
+function block(title, intro, items, numbered = true, extra = {}) {
+  return Object.assign({id:uid(), on:true, numbered, title, intro, items, manual:null}, extra);
 }
 
 function templateBlocks() {
@@ -371,7 +371,7 @@ function templateBlocks() {
       [itemFrom('t_prog',{qty:10, text:'Programación de iluminación DMX y láser.'}), itemFrom('t_loop',{qty:4})]),
     block('Recursos técnicos y servicios digitales',
       'Licencias, herramientas de producción, servicios digitales, assets y recursos técnicos necesarios para la producción, programación, integración y control de la propuesta.',
-      [itemFrom('t_lic')]),
+      [itemFrom('t_lic')], true, {noCal:true}),
     block('Montaje, pruebas y operación',
       'Para garantizar la correcta integración de pantallas, iluminación, láser y sonido, es necesario y excluyente contar con el espacio durante al menos dos jornadas previas al evento:',
       [itemFrom('t_mont',{pers:2, days:1, hours:8}), itemFrom('t_ens',{pers:2, days:1, hours:8}), itemFrom('t_op',{pers:2, days:1, hours:6})], false),
@@ -389,6 +389,17 @@ function templateGantt() {
   return {start: todayISO(), end: addDays(todayISO(), 21), hpd: 6, tasks: t};
 }
 
+function condFromText(t, on = true) {
+  return String(t || '').split('\n').map(x => x.trim()).filter(Boolean).map(text => ({id:uid(), text, on}));
+}
+function libConds() { return String(S.lib.conditions || '').split('\n').map(x => x.trim()).filter(Boolean); }
+function migrateProject(p) {
+  if (!Array.isArray(p.conditions)) {
+    const list = condFromText(p.conditions, true);
+    p.conditions = list.length ? list : condFromText(S.lib.conditions, false);
+  }
+  return p;
+}
 function newProject(name) {
   return {
     id: uid(), name: name || 'Nuevo',
@@ -400,7 +411,7 @@ function newProject(name) {
     rentOn:false, rentals:[], showRentPrices:true,
     showBlockPrices:false, currency:'USD', rate:0,
     disc:0, surcharge:0, iva:0, round:0,
-    conditions: S.lib.conditions, payment: S.lib.payment, note: S.lib.note,
+    conditions: condFromText(S.lib.conditions, true), payment: S.lib.payment, note: S.lib.note,
     gantt: templateGantt(),
   };
 }
@@ -639,6 +650,19 @@ function renderPanel() {
       <button class="btn sm" data-act="addrent">＋ equipo</button>
       <p class="hint">Si incluís alquiler, revisá la consideración "no está incluido" en la hoja.</p>
     `) +
+    sec('cond', 'CONSIDERACIONES', `
+      ${p.conditions.map((c, i) => `<div class="it ${c.on ? '' : 'off'}" style="grid-template-columns:16px 1fr 18px 18px">
+        <input type="checkbox" data-cd="${c.id}" data-f="on" ${c.on ? 'checked' : ''}>
+        <textarea class="il" data-cd="${c.id}" data-f="text" rows="2" style="min-height:0;border:0;border-bottom:1px solid #222;font-size:11px;resize:none">${esc(c.text)}</textarea>
+        <button class="ic" data-act="condsave" data-id="${c.id}" title="Guardar en biblioteca">${libConds().includes(c.text.trim()) ? '·' : '⤓'}</button>
+        <button class="ic" data-act="conddel" data-id="${c.id}" title="Quitar">✕</button>
+      </div>`).join('')}
+      <div class="addrow">
+        <button class="btn sm" data-act="condadd">＋ consideración</button>
+        <select data-act="condlib"><option value="">＋ desde biblioteca…</option>${libConds().filter(t => !p.conditions.some(c => c.text.trim() === t)).map(t => `<option value="${esc(t)}">${esc(t.length > 60 ? t.slice(0, 60) + '…' : t)}</option>`).join('')}</select>
+      </div>
+      <p class="hint">Tildá las que van en el PDF. ⤓ guarda una consideración nueva en la biblioteca para otros presupuestos.</p>
+    `) +
     sec('ajustes', 'AJUSTES', `
       <div class="row"><label>Descuento</label><input type="number" min="0" step="any" data-k="disc" value="${p.disc}">%<span class="mut">sobre honorarios</span></div>
       <div class="row"><label>Recargo</label><input type="number" min="0" step="any" data-k="surcharge" value="${p.surcharge}">%<span class="mut">urgencia, etc.</span></div>
@@ -646,7 +670,7 @@ function renderPanel() {
       <div class="row"><label>Redondear a</label><input type="number" min="0" step="any" style="width:80px" data-k="round" value="${p.round}"><span class="mut">ej. 50 (0 = sin redondeo)</span></div>
     `) +
     sec('textos', 'TEXTOS FIJOS', `
-      <p class="hint">Consideraciones, condiciones de pago y nota del BNA se editan en la hoja. Para traer los textos por defecto de la biblioteca:</p>
+      <p class="hint">Condiciones de pago y nota del BNA se editan en la hoja. Para traer los textos por defecto de la biblioteca:</p>
       <button class="btn sm" data-act="resettexts">↺ restaurar textos de biblioteca</button>
     `);
 }
@@ -733,7 +757,7 @@ function renderSheet() {
       ${ce('intro', p.intro, 'pintro', 'Introducción')}
       ${blocks}
       ${rent}
-      <div class="pblock"><h3>CONSIDERACIONES</h3>${ce('conditions', p.conditions, 'ptext', 'Consideraciones')}</div>
+      ${p.conditions.some(c => c.on) ? `<div class="pblock"><h3>CONSIDERACIONES</h3>${p.conditions.filter(c => c.on).map(c => `<div class="ptext" contenteditable data-sc="${c.id}">${esc(c.text)}</div>`).join('')}</div>` : ''}
       ${adj}
       <div class="ptotal leader"><span>Total</span><span class="d"></span><span>${money(t.out, cur)}</span></div>
       <div class="pblock ppay"><h3>CONDICIONES DE PAGO</h3>${ce('payment', p.payment, 'ptext', 'Condiciones de pago')}</div>
@@ -753,6 +777,7 @@ function renderSheet() {
     const p = P(), txt = el.innerText.replace(/\n$/, '');
     if (el.dataset.sf) p[el.dataset.sf] = txt;
     if (el.dataset.sb) { const b = p.blocks.find(x => x.id === el.dataset.sb); b.manual = txt; }
+    if (el.dataset.sc) { const c = p.conditions.find(x => x.id === el.dataset.sc); if (c) c.text = txt; }
     if (el.dataset.sbt) { const b = p.blocks.find(x => x.id === el.dataset.sbt); b.title = txt; }
     save();
   });
@@ -798,6 +823,10 @@ function onField(e) {
   } else if (d.b) {
     const b = p.blocks.find(x => x.id === d.b); if (d.f === 'cal') b.noCal = !val; else b[d.f] = val;
     if (d.f === 'on' || d.f === 'numbered') structural = true;
+  } else if (d.cd) {
+    const c = p.conditions.find(x => x.id === d.cd); if (!c) return;
+    c[d.f] = d.f === 'text' ? el.value : val;
+    if (d.f === 'on') el.closest('.it').classList.toggle('off', !val);
   } else if (d.r) {
     const r = p.rentals.find(x => x.id === d.r); r[d.f] = val;
   } else if (d.t) {
@@ -827,6 +856,10 @@ panel.addEventListener('change', e => {
     const b = P().blocks.find(x => x.id === el.dataset.b);
     const it = el.value === '__blank' ? blankItem() : itemFrom(el.value);
     if (it) { b.items.push(it); if (el.value === '__blank') UI.openTxt[it.id] = true; }
+    save(); renderPanel(); softUpdate(); return;
+  }
+  if (el.dataset.act === 'condlib') {
+    if (el.value) P().conditions.push({id:uid(), text:el.value, on:true});
     save(); renderPanel(); softUpdate(); return;
   }
   if (el.dataset.act === 'addblock') {
@@ -859,13 +892,26 @@ panel.addEventListener('click', e => {
     case 'reauto': b.manual = null; break;
     case 'txt':   UI.openTxt[id] = !UI.openTxt[id]; break;
     case 'delitem': { const bb = p.blocks.find(x => x.id === a.dataset.b); bb.items = bb.items.filter(i => i.id !== id); break; }
+    case 'condadd': p.conditions.push({id:uid(), text:'Nueva consideración', on:true}); break;
+    case 'conddel': p.conditions = p.conditions.filter(c => c.id !== id); break;
+    case 'condsave': { const c = p.conditions.find(x => x.id === id); const t = c.text.trim();
+                       if (t && !libConds().includes(t)) { S.lib.conditions = (String(S.lib.conditions || '').trim() + '\n' + t).trim(); toast('Guardada en biblioteca'); } break; }
     case 'cur':   p.currency = a.dataset.v; break;
     case 'addrent': p.rentals.push({id:uid(), desc:'', price:0, cur:'USD'}); p.rentOn = true; break;
     case 'delrent': p.rentals = p.rentals.filter(r => r.id !== id); break;
     case 'resettexts': if (!confirm('¿Reemplazar consideraciones, condiciones de pago y nota por los de la biblioteca?')) return;
-                    p.conditions = S.lib.conditions; p.payment = S.lib.payment; p.note = S.lib.note; break;
+                    p.conditions = condFromText(S.lib.conditions, true); p.payment = S.lib.payment; p.note = S.lib.note; break;
     // gantt
-    case 'tadd': p.gantt.tasks.push({id:uid(), name:'Nueva tarea', who:'claustro', dep: p.gantt.tasks.length ? p.gantt.tasks[p.gantt.tasks.length-1].id : null, start:0, lag:0, dur:1, delay:0, extra:0, ms:false}); break;
+    case 'tadd': {
+      const g = p.gantt, kind = a.dataset.v || 'claustro';
+      const end = g.tasks.find(t => t.role === 'end');
+      const idx = end ? g.tasks.indexOf(end) : g.tasks.length;
+      const prev = g.tasks[idx - 1] || null;
+      const t = {id:uid(), name: kind === 'ms' ? 'Nueva entrega' : (kind === 'cliente' ? 'Tarea del cliente' : 'Nueva tarea'),
+        who: kind === 'cliente' ? 'cliente' : 'claustro', dep: prev ? prev.id : null, start:0, lag:0, dur:1, delay:0, extra:0, ms: kind === 'ms', depManual:true};
+      g.tasks.splice(idx, 0, t);
+      if (end) { end.dep = t.id; }
+      UI.focusTask = t.id; break; }
     case 'tup':  { const ti = p.gantt.tasks.findIndex(x => x.id === id); if (ti > 0) [p.gantt.tasks[ti-1], p.gantt.tasks[ti]] = [p.gantt.tasks[ti], p.gantt.tasks[ti-1]]; break; }
     case 'tdown':{ const ti = p.gantt.tasks.findIndex(x => x.id === id); if (ti < p.gantt.tasks.length-1) [p.gantt.tasks[ti+1], p.gantt.tasks[ti]] = [p.gantt.tasks[ti], p.gantt.tasks[ti+1]]; break; }
     case 'tdel': { const t = p.gantt.tasks.find(x => x.id === id);
@@ -916,7 +962,7 @@ $('#file').addEventListener('change', e => {
       }
       const proj = d.project || d;
       if (!proj.blocks) throw 0;
-      proj.id = uid();
+      proj.id = uid(); migrateProject(proj);
       S.projects.push(proj); S.active = proj.id; save(); renderAll(); toast('Presupuesto cargado');
     } catch(err) { alert('El archivo no es un presupuesto válido.'); }
   };
@@ -980,8 +1026,7 @@ function blockDays(b, hpd) {
 }
 function syncGantt(p) {
   const g = p.gantt; if (!g.hpd) g.hpd = 6;
-  const hasTime = b => b.items.some(i => i.on && i.type !== 'fixed');
-  const blocks = p.blocks.filter(b => b.on && !b.noCal && hasTime(b));
+  const blocks = p.blocks.filter(b => b.on && !b.noCal);
   const ids = new Set(blocks.map(b => b.id));
   // quitar tareas de bloques que ya no están
   g.tasks.filter(t => t.src && !ids.has(t.src)).forEach(t => {
@@ -1077,6 +1122,7 @@ function ganttStyleHTML() {
 }
 function renderGanttPanel() {
   syncGantt(P()); save();
+  setTimeout(() => { if (UI.focusTask) { const el = document.querySelector(`[data-t="${UI.focusTask}"][data-f="name"]`); if (el) { el.scrollIntoView({block:'center'}); el.select(); } UI.focusTask = null; } }, 0);
   const p = P(), g = p.gantt, sc = schedule(p);
   const tasks = g.tasks.map(t => {
     const s = sc[t.id], bad = descendants(p, t.id);
@@ -1115,8 +1161,14 @@ function renderGanttPanel() {
       <p class="hint">Los bloques activos del presupuesto aparecen solos como tareas (↻), con duración según sus horas. Con "ajustar tareas" lo planificado se reacomoda para entrar entre inicio y final (los atrasos se mantienen). Cada tarea puede ir "después de" otra: si se atrasa una entrega del cliente, todo lo que depende de ella se corre solo. Los cuadrados punteados son lo planificado; los llenos, lo real.</p>
     `) +
     sec('gestetica', 'ESTÉTICA DE LA GRILLA', ganttStyleHTML()) +
-    sec('gtareas', 'TAREAS Y ENTREGAS', tasks + `
-      <div class="addrow"><button class="btn sm" data-act="tadd">＋ tarea</button><button class="btn sm" data-act="tclear">↺ volver al plan</button></div>
+    sec('gtareas', 'TAREAS Y ENTREGAS', `
+      <div class="addrow" style="margin:0 0 10px">
+        <button class="btn sm" data-act="tadd" data-v="claustro">＋ tarea Claustro</button>
+        <button class="btn sm" data-act="tadd" data-v="cliente">＋ tarea Cliente</button>
+        <button class="btn sm" data-act="tadd" data-v="ms">＋ entrega ✶</button>
+      </div>
+      <p class="hint" style="margin-top:0">↻ = viene de un bloque del presupuesto. Las demás son tareas propias: nombre, fechas y orden libres.</p>` + tasks + `
+      <div class="addrow"><button class="btn sm" data-act="tclear">↺ volver al plan</button></div>
     `);
 }
 
@@ -1221,7 +1273,7 @@ function renderLib() {
       <div class="card">
         <h2>TEXTOS POR DEFECTO</h2>
         <p class="hint">Se usan en cada presupuesto nuevo.</p>
-        <div class="lbl" style="margin:8px 0 4px">Consideraciones</div><textarea data-lt="conditions" rows="7">${esc(L.conditions)}</textarea>
+        <div class="lbl" style="margin:8px 0 4px">Consideraciones <span class="mut">(una por línea · en cada presupuesto se tildan o destildan)</span></div><textarea data-lt="conditions" rows="7">${esc(L.conditions)}</textarea>
         <div class="lbl" style="margin:12px 0 4px">Condiciones de pago</div><textarea data-lt="payment" rows="4">${esc(L.payment)}</textarea>
         <div class="lbl" style="margin:12px 0 4px">Nota de conversión (BNA)</div><textarea data-lt="note" rows="3">${esc(L.note)}</textarea>
       </div>
@@ -1264,6 +1316,8 @@ document.addEventListener('keydown', e => {
 window.addEventListener('afterprint', () => { $('#pagestyle').textContent = '@page{size:A4 portrait;margin:14mm 17mm}'; document.body.classList.remove('print-gantt'); });
 
 S = load(); if (!S) init();
+S.projects.forEach(migrateProject);
+save();
 if (!S.lib.ganttStyle) S.lib.ganttStyle = clone(GANTT_PRESETS.negro);
 if (S.lib.ganttStyle.v !== 3) { Object.assign(S.lib.ganttStyle, {cell:7, labelW:58, fill:100, v:3}); }
 if ((S.lib.ganttStyle.v || 0) < 5) { S.lib.ganttStyle.cell = 16; S.lib.ganttStyle.v = 5; }
