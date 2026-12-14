@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Claustro · Presupuestos</title>
 <!--
-  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v1.8
+  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v1.9
   Archivos opcionales (misma carpeta que este index.html):
     assets/logo.svg      → logo para el PDF (si no existe, se usa el texto "claustro")
     assets/logo-ui.svg   → logo para la interfaz (si no existe, se usa texto)
@@ -204,7 +204,9 @@ input[type=checkbox]:checked{background:var(--red);border-color:var(--red)}
 .paper.gpaper .pdata{border-left-color:var(--gt)}
 .gx{display:grid;gap:var(--gl);background:var(--gg);border:var(--gl) solid var(--gg);font-size:calc(6.3pt * var(--gs));justify-content:start;width:max-content;max-width:100%}
 .gx>div{background:var(--gb);color:var(--gt);min-width:0;position:relative}
-.gx .c{aspect-ratio:1/1}
+.gx .c{min-height:0}
+.gx .dw{align-items:center;padding-bottom:1px}
+.gx .hl{font-weight:700;text-transform:uppercase;letter-spacing:.06em;opacity:1!important;justify-content:flex-end}
 .gx .lab{padding:calc(.6mm * var(--gs)) calc(2mm * var(--gs));display:flex;flex-direction:column;justify-content:center;line-height:1.15;overflow:hidden}
 .gx .lab b{font-size:min(calc(6.8pt * var(--gs)), calc(var(--cmm) * .42));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gx .lab span{opacity:.6;font-size:calc(5.6pt * var(--gs))}
@@ -299,6 +301,7 @@ input[type=color]{width:34px;height:20px;padding:0;border:1px solid #444;backgro
 const KEY = 'claustro-presupuestos-v1';
 const NUM = ['UNO','DOS','TRES','CUATRO','CINCO','SEIS','SIETE','OCHO','NUEVE','DIEZ','ONCE','DOCE','TRECE','CATORCE','QUINCE','DIECISÉIS','DIECISIETE','DIECIOCHO','DIECINUEVE','VEINTE'];
 const MESES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const MESES_L = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
 const uid = () => Math.random().toString(36).slice(2, 9);
 const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -1182,19 +1185,19 @@ function renderGantt() {
   const isWe = d => { const w = new Date(d * 864e5).getUTCDay(); return st.weekends && (w === 0 || w === 6); };
 
   // cabecera: meses
-  let h = `<div class="lab"></div>`, run = null;
+  let h = `<div class="lab hl" style="justify-content:center">mes</div>`, run = null;
   days.forEach((d, i) => {
     const m = new Date(d * 864e5).getUTCMonth();
     if (!run || run.m !== m) { run = {m, start:i, len:0, d}; (h += `@@M${i}@@`); }
     run.len++;
     if (i === days.length - 1 || new Date((d + 1) * 864e5).getUTCMonth() !== m) {
       const dt = new Date(run.d * 864e5);
-      h = h.replace(`@@M${run.start}@@`, `<div class="hd mo" style="grid-column:span ${run.len}">${run.len > 2 ? MESES[m] + ' ' + String(dt.getUTCFullYear()).slice(2) : ''}</div>`);
+      h = h.replace(`@@M${run.start}@@`, `<div class="hd mo" style="grid-column:span ${run.len}">${run.len >= 5 ? MESES_L[m] + ' ' + dt.getUTCFullYear() : run.len >= 2 ? MESES[m] + ' ' + dt.getUTCFullYear() : ''}</div>`);
     }
   });
   // día de semana arriba, número abajo
-  h += `<div class="lab"></div>` + days.map(d => `<div class="hd c ${isWe(d) ? 'we' : ''}">${DOW[new Date(d * 864e5).getUTCDay()]}</div>`).join('');
-  h += `<div class="lab"><span>fecha</span></div>` + days.map(d => {
+  h += `<div class="lab hl" style="justify-content:center">día</div>` + days.map(d => `<div class="hd c dw ${isWe(d) ? 'we' : ''}">${DOW[new Date(d * 864e5).getUTCDay()]}</div>`).join('');
+  h += `<div class="lab hl" style="justify-content:center">tarea</div>` + days.map(d => {
     const cls = (d === s0 || d === en) ? 'mk' : (isWe(d) ? 'we' : '');
     return `<div class="hd c ${cls} ${d === td ? 'tdy' : ''}">${new Date(d * 864e5).getUTCDate()}</div>`;
   }).join('');
