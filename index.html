@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Claustro · Presupuestos</title>
 <!--
-  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v2.4
+  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v2.7
   Archivos opcionales (misma carpeta que este index.html):
     assets/logo.svg      → logo para el PDF (si no existe, se usa el texto "claustro")
     assets/logo-ui.svg   → logo para la interfaz (si no existe, se usa texto)
@@ -261,7 +261,9 @@ table.sheet{width:100%;border-collapse:collapse;background:#030303}
 .pill.p0{color:var(--red)} .pill.p1{color:#ffb000} .pill.p2{color:#6ee36e}
 .sheet tfoot td{background:#0d0d0d;padding:0 8px;font-weight:700}
 .syncst{font-size:11px;color:var(--mut)}
-.sheet tr.mrow td{background:#140404;border-top:2px solid var(--red);font-weight:700;padding:0 8px;height:34px;text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+.sheet th.mth{color:#bdbdbd;font-weight:700;font-size:11px;cursor:default;text-align:center;white-space:nowrap}
+.sheet tbody tr.hrow th{border-top:14px solid #000}
+.sheet tr.mrow td{background:#140404;border-top:2px solid var(--red);border-bottom:2px solid var(--red);font-weight:700;padding:0 8px;height:34px;text-transform:uppercase;letter-spacing:.06em;font-size:11px}
 .sheet tr.mrow td.calc{text-transform:none;letter-spacing:0;font-size:12px;line-height:1.25}
 .sheet tr.mrow td.calc span{display:block}
 
@@ -1475,6 +1477,7 @@ function renderCobros() {
       return (x > y ? 1 : x < y ? -1 : 0) * COB.dir;
     });
   const th = (k, t) => `<th data-sort="${k}">${t}${COB.sort === k ? (COB.dir > 0 ? ' ↑' : ' ↓') : ''}</th>`;
+  const headRow = k => `<tr class="hrow"><th class="mth">${k ? (k === 'sin-fecha' ? 'Sin fecha' : MESES_L[+k.slice(5, 7) - 1]) : ''}</th>${th('date','Fecha')}${th('name','Trabajo')}${th('client','Cliente')}${th('cur','Mon.')}${th('amount','Monto')}${th('paid','Cobrado')}${th('owed','Falta')}${th('state','Estado')}${th('rate','Dólar $')}${th('usd','Equiv. USD')}${th('invoice','Factura')}${th('notes','Notas')}</tr>`;
   const projOpts = S.projects.map(p => `<option value="${p.id}">${esc(p.name)}${p.client ? ' · ' + esc(p.client) : ''}</option>`).join('');
   $('#v-cobros').innerHTML = `<div class="cob">
     <h2>COBROS · TRABAJOS DE CLAUSTRO <span class="syncst" id="syncst">${syncStatusTxt()}</span></h2>
@@ -1494,7 +1497,7 @@ function renderCobros() {
       <button class="btn" data-ca="push">SUBIR ↑</button>
     </div>
     <table class="sheet">
-      <thead><tr><th style="cursor:default"></th>${th('date','Fecha')}${th('name','Trabajo')}${th('client','Cliente')}${th('cur','Mon.')}${th('amount','Monto')}${th('paid','Cobrado')}${th('owed','Falta')}${th('state','Estado')}${th('rate','Dólar $')}${th('usd','Equiv. USD')}${th('invoice','Factura')}${th('notes','Notas')}</tr></thead>
+      <thead>${(() => { const ks = COB.group ? [...new Set(rows.map(monthKey))].sort((a, b) => a === 'sin-fecha' ? 1 : b === 'sin-fecha' ? -1 : (a < b ? 1 : -1)) : []; return headRow(ks[0]); })()}</thead>
       <tbody>${(() => {
         const rowHTML = r => {
         const st = stateOf(r);
@@ -1519,10 +1522,9 @@ function renderCobros() {
         if (!rows.length) return `<tr><td colspan="14" class="mut" style="padding:14px">Sin trabajos. Agregá uno o traelo desde un presupuesto.</td></tr>`;
         if (!COB.group) return rows.map(rowHTML).join('');
         const keys = [...new Set(rows.map(monthKey))].sort((a, b) => a === 'sin-fecha' ? 1 : b === 'sin-fecha' ? -1 : (a < b ? 1 : -1));
-        return keys.map(k => { const c = monthCells(k);
-          return `<tr class="mrow" data-m="${k}"><td colspan="5">${monthLabel(k)} <span class="mut" style="font-weight:400">· ${S.ledger.filter(r => monthKey(r) === k).length} trabajo(s)</span></td>
-            <td class="calc m-t">${c.t}</td><td class="calc m-p">${c.p}</td><td class="calc m-f" style="color:var(--red)">${c.f}</td><td></td><td></td><td class="calc m-u">${c.u}</td><td colspan="2"></td></tr>`
-            + rows.filter(r => monthKey(r) === k).map(rowHTML).join(''); }).join('');
+        return keys.map((k, i) => { const c = monthCells(k);
+          return (i ? headRow(k) : '') + rows.filter(r => monthKey(r) === k).map(rowHTML).join('') + `<tr class="mrow" data-m="${k}"><td colspan="5" class="mut" style="font-weight:400">total del mes</td>
+            <td class="calc m-t">${c.t}</td><td class="calc m-p">${c.p}</td><td class="calc m-f" style="color:var(--red)">${c.f}</td><td></td><td></td><td class="calc m-u">${c.u}</td><td colspan="2"></td></tr>`; }).join('');
       })()}
       </tbody>
     </table>
