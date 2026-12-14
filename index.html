@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Claustro · Presupuestos</title>
 <!--
-  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v1.9
+  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v2.4
   Archivos opcionales (misma carpeta que este index.html):
     assets/logo.svg      → logo para el PDF (si no existe, se usa el texto "claustro")
     assets/logo-ui.svg   → logo para la interfaz (si no existe, se usa texto)
@@ -237,6 +237,34 @@ input[type=checkbox]:checked{background:var(--red);border-color:var(--red)}
 .colors label{display:flex;justify-content:space-between;align-items:center;font-weight:600}
 input[type=color]{width:34px;height:20px;padding:0;border:1px solid #444;background:none;cursor:pointer}
 
+/* ---------- COBROS ---------- */
+.cob{max-width:1500px;margin:0 auto;padding:28px 34px 90px}
+.cob h2{font-size:12px;letter-spacing:.08em;margin:0 0 6px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.cobbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:14px 0}
+.cobsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin:14px 0 20px}
+.cobsum div{border:1px solid var(--line);background:#050505;padding:12px 14px}
+.cobsum small{display:block;color:var(--mut);font-size:10px;letter-spacing:.08em;text-transform:uppercase}
+.cobsum b{font-size:20px}
+.cobsum b.red{color:var(--red)}
+table.sheet{width:100%;border-collapse:collapse;background:#030303}
+.sheet th,.sheet td{border:1px solid #2a2a2a;padding:0;height:30px}
+.sheet th{background:#0d0d0d;color:var(--mut);font-size:10px;letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:0 8px;cursor:pointer;white-space:nowrap;user-select:none}
+.sheet th:hover{color:var(--fg)}
+.sheet td input,.sheet td select{width:100%;height:30px;border:0;padding:0 8px;background:transparent}
+.sheet td input:focus,.sheet td select:focus{background:#160606;outline:1px solid var(--red)}
+.sheet td input[type=number]{text-align:right}
+.sheet td.calc{text-align:right;padding:0 8px;font-weight:700;white-space:nowrap}
+.sheet td.st{padding:0 8px;font-size:11px;white-space:nowrap}
+.sheet tr.paid td{opacity:.55}
+.sheet tr.paid td.st,.sheet tr.paid td:last-child{opacity:1}
+.pill{display:inline-block;padding:1px 7px;border:1px solid currentColor;font-size:10px;letter-spacing:.05em;text-transform:uppercase}
+.pill.p0{color:var(--red)} .pill.p1{color:#ffb000} .pill.p2{color:#6ee36e}
+.sheet tfoot td{background:#0d0d0d;padding:0 8px;font-weight:700}
+.syncst{font-size:11px;color:var(--mut)}
+.sheet tr.mrow td{background:#140404;border-top:2px solid var(--red);font-weight:700;padding:0 8px;height:34px;text-transform:uppercase;letter-spacing:.06em;font-size:11px}
+.sheet tr.mrow td.calc{text-transform:none;letter-spacing:0;font-size:12px;line-height:1.25}
+.sheet tr.mrow td.calc span{display:block}
+
 /* ---------- BIBLIOTECA ---------- */
 .lib{max-width:1180px;margin:0 auto;padding:30px 34px 80px;display:grid;grid-template-columns:1.5fr 1fr;gap:34px}
 .lib h2{font-size:12px;letter-spacing:.08em;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center}
@@ -248,6 +276,12 @@ input[type=color]{width:34px;height:20px;padding:0;border:1px solid #444;backgro
 .hint{color:var(--mut);font-size:11px;margin:4px 0 10px}
 
 .toast{position:fixed;bottom:18px;right:18px;background:var(--red);color:#000;padding:6px 12px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
+.toast.on{pointer-events:auto}
+.toast button{margin-left:12px;background:#000;color:var(--red);border:0;padding:3px 9px;font-weight:700;cursor:pointer}
+.hist{display:flex;gap:2px}
+.hist button{background:none;border:1px solid var(--line);color:var(--fg);width:30px;height:28px;cursor:pointer;font-size:14px}
+.hist button:hover:not(:disabled){border-color:var(--red);color:var(--red)}
+.hist button:disabled{opacity:.3;cursor:default}
 .toast.on{opacity:1}
 
 /* ---------- PRINT ---------- */
@@ -274,8 +308,10 @@ input[type=color]{width:34px;height:20px;padding:0;border:1px solid #444;backgro
   <div class="views">
     <button data-view="budget" class="on">PRESUPUESTO</button>
     <button data-view="gantt">CALENDARIO</button>
+    <button data-view="cobros">COBROS</button>
     <button data-view="lib">BIBLIOTECA</button>
   </div>
+  <div class="hist"><button id="bundo" title="Deshacer (Ctrl+Z)" onclick="undo()">↶</button><button id="bredo" title="Rehacer (Ctrl+Shift+Z / Ctrl+Y)" onclick="redo()">↷</button></div>
   <div class="tabs" id="tabs"></div>
 </header>
 
@@ -287,6 +323,7 @@ input[type=color]{width:34px;height:20px;padding:0;border:1px solid #444;backgro
   <div id="stage">
     <div class="view on" id="v-budget"></div>
     <div class="view" id="v-gantt"></div>
+    <div class="view" id="v-cobros"></div>
     <div class="view" id="v-lib"></div>
   </div>
 </main>
@@ -435,9 +472,40 @@ function init() {
 const UI = {view:'budget', closed:{}, openTxt:{}};
 
 let saveT;
-function save() {
+/* ---- historial: deshacer / rehacer ---- */
+const HIST = {undo:[], redo:[], last:null, base:null, t:null};
+function commitHist() {
+  clearTimeout(HIST.t); HIST.t = null;
+  if (HIST.base == null) return;
+  const cur = JSON.stringify(S);
+  if (cur !== HIST.base) { HIST.undo.push(HIST.base); if (HIST.undo.length > 100) HIST.undo.shift(); HIST.redo = []; }
+  HIST.last = cur; HIST.base = null; updateHistBtns();
+}
+function save(immediate) {
+  if (HIST.last == null) HIST.last = JSON.stringify(S);
+  if (HIST.base == null) HIST.base = HIST.last;
+  clearTimeout(HIST.t);
+  if (immediate) commitHist(); else HIST.t = setTimeout(commitHist, 700);
   clearTimeout(saveT);
   saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) { toast('Error al guardar'); } }, 200);
+}
+function restoreState(str) {
+  S = JSON.parse(str); HIST.last = str;
+  if (!S.projects.find(p => p.id === S.active)) S.active = S.projects[0].id;
+  try { localStorage.setItem(KEY, str); } catch(e) {}
+  renderAll(); updateHistBtns();
+}
+function undo() {
+  commitHist(); if (!HIST.undo.length) { toast('Nada para deshacer'); return; }
+  HIST.redo.push(JSON.stringify(S)); restoreState(HIST.undo.pop()); toast('Deshecho');
+}
+function redo() {
+  commitHist(); if (!HIST.redo.length) { toast('Nada para rehacer'); return; }
+  HIST.undo.push(JSON.stringify(S)); restoreState(HIST.redo.pop()); toast('Rehecho');
+}
+function updateHistBtns() {
+  const u = document.getElementById('bundo'), d = document.getElementById('bredo');
+  if (u) u.disabled = !HIST.undo.length && HIST.base == null; if (d) d.disabled = !HIST.redo.length;
 }
 const P = () => S.projects.find(p => p.id === S.active) || S.projects[0];
 
@@ -447,7 +515,11 @@ const P = () => S.projects.find(p => p.id === S.active) || S.projects[0];
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const n = v => { const x = parseFloat(v); return isFinite(x) ? x : 0; };
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 1600); }
+function toast(t, withUndo) {
+  const el = $('#toast'); el.innerHTML = esc(t) + (withUndo ? '<button id="tundo">DESHACER</button>' : '');
+  el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), withUndo ? 5000 : 1600);
+  if (withUndo) document.getElementById('tundo').onclick = () => { el.classList.remove('on'); undo(); };
+}
 function money(v, cur) {
   const s = Math.round(v).toLocaleString('es-AR');
   return cur === 'ARS' ? '$' + s : 'u$' + s;
@@ -511,11 +583,10 @@ $('#tabs').addEventListener('click', e => {
   const c = e.target.closest('[data-close]');
   if (c) {
     const p = S.projects.find(x => x.id === c.dataset.close);
-    if (!confirm(`¿Cerrar y borrar "${p.name}"? Guardá el JSON antes si lo querés conservar.`)) return;
     S.projects = S.projects.filter(x => x.id !== p.id);
     if (!S.projects.length) S.projects.push(newProject());
     if (S.active === p.id) S.active = S.projects[0].id;
-    save(); renderAll(); return;
+    save(true); renderAll(); toast(`Presupuesto "${p.name}" cerrado`, true); return;
   }
   const t = e.target.closest('[data-tab]');
   if (t) { S.active = t.dataset.tab; save(); renderAll(); return; }
@@ -533,11 +604,13 @@ document.querySelectorAll('.views button').forEach(b => b.onclick = () => { UI.v
 function renderAll() {
   renderTabs();
   document.querySelectorAll('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === UI.view));
-  ['budget','gantt','lib'].forEach(v => $('#v-' + v).classList.toggle('on', v === UI.view));
-  $('#aside').style.display = UI.view === 'lib' ? 'none' : '';
+  ['budget','gantt','cobros','lib'].forEach(v => $('#v-' + v).classList.toggle('on', v === UI.view));
+  $('#aside').style.display = (UI.view === 'lib' || UI.view === 'cobros') ? 'none' : '';
+  $('#tabs').style.visibility = UI.view === 'cobros' ? 'hidden' : '';
   if (UI.view === 'budget') { renderPanel(); renderSheet(); renderTotals(); }
   if (UI.view === 'gantt') { renderGanttPanel(); renderGantt(); renderTotals(); }
   if (UI.view === 'lib') renderLib();
+  if (UI.view === 'cobros') renderCobros();
 }
 
 /* =========================================================
@@ -886,7 +959,7 @@ panel.addEventListener('click', e => {
     case 'bup':   if (bi > 0) [p.blocks[bi-1], p.blocks[bi]] = [p.blocks[bi], p.blocks[bi-1]]; break;
     case 'bdown': if (bi < p.blocks.length - 1) [p.blocks[bi+1], p.blocks[bi]] = [p.blocks[bi], p.blocks[bi+1]]; break;
     case 'bfold': UI.closed['b'+id] = !UI.closed['b'+id]; break;
-    case 'bdel':  if (confirm(`¿Eliminar el bloque "${b.title}"?`)) p.blocks.splice(bi, 1); break;
+    case 'bdel':  p.blocks.splice(bi, 1); save(true); toast('Bloque eliminado', true); break;
     case 'bdup':  { const c = clone(b); c.id = uid(); c.items.forEach(i => i.id = uid()); p.blocks.splice(bi + 1, 0, c); break; }
     case 'bsave': { const c = clone(b); c.id = uid(); c.manual = null; c.items.forEach(i => i.id = uid());
                     const ex = S.lib.blocks.findIndex(x => x.title === c.title);
@@ -894,9 +967,9 @@ panel.addEventListener('click', e => {
                     toast('Bloque guardado en biblioteca'); break; }
     case 'reauto': b.manual = null; break;
     case 'txt':   UI.openTxt[id] = !UI.openTxt[id]; break;
-    case 'delitem': { const bb = p.blocks.find(x => x.id === a.dataset.b); bb.items = bb.items.filter(i => i.id !== id); break; }
+    case 'delitem': toast('Variable eliminada', true); { const bb = p.blocks.find(x => x.id === a.dataset.b); bb.items = bb.items.filter(i => i.id !== id); break; }
     case 'condadd': p.conditions.push({id:uid(), text:'Nueva consideración', on:true}); break;
-    case 'conddel': p.conditions = p.conditions.filter(c => c.id !== id); break;
+    case 'conddel': toast('Consideración quitada', true); p.conditions = p.conditions.filter(c => c.id !== id); break;
     case 'condsave': { const c = p.conditions.find(x => x.id === id); const t = c.text.trim();
                        if (t && !libConds().includes(t)) { S.lib.conditions = (String(S.lib.conditions || '').trim() + '\n' + t).trim(); toast('Guardada en biblioteca'); } break; }
     case 'cur':   p.currency = a.dataset.v; break;
@@ -917,7 +990,7 @@ panel.addEventListener('click', e => {
       UI.focusTask = t.id; break; }
     case 'tup':  { const ti = p.gantt.tasks.findIndex(x => x.id === id); if (ti > 0) [p.gantt.tasks[ti-1], p.gantt.tasks[ti]] = [p.gantt.tasks[ti], p.gantt.tasks[ti-1]]; break; }
     case 'tdown':{ const ti = p.gantt.tasks.findIndex(x => x.id === id); if (ti < p.gantt.tasks.length-1) [p.gantt.tasks[ti+1], p.gantt.tasks[ti]] = [p.gantt.tasks[ti], p.gantt.tasks[ti+1]]; break; }
-    case 'tdel': { const t = p.gantt.tasks.find(x => x.id === id);
+    case 'tdel': { const t = p.gantt.tasks.find(x => x.id === id); toast('Tarea eliminada', true);
                    if (t.src) { const bb = p.blocks.find(x => x.id === t.src); if (bb) bb.noCal = true; }
                    p.gantt.tasks.forEach(x => { if (x.dep === id) { x.dep = t.dep; x.lag += t.lag + (t.ms ? 0 : t.dur); } });
                    p.gantt.tasks = p.gantt.tasks.filter(x => x.id !== id); break; }
@@ -1286,12 +1359,18 @@ function renderLib() {
         <button class="btn" data-lact="backup">DESCARGAR BACKUP</button>
         <button class="btn" data-lact="restore">RESTAURAR BACKUP</button>
       </div>
+      <div class="card">
+        <h2>SINCRONIZAR · REPO PRIVADO</h2>
+        <p class="hint">Guarda todo (presupuestos, cobros y biblioteca) en un repositorio <b>privado</b> de GitHub, compartido solo con quien vos invites. La clave queda solo en este navegador y no se incluye en los backups.</p>
+        ${syncFormHTML()}
+      </div>
     </div>
   </div>`;
 }
 const vlib = $('#v-lib');
 vlib.addEventListener('input', e => {
   const d = e.target.dataset;
+  if (d.sy) { const c = syncCfg(); c[d.sy] = e.target.value.trim(); localStorage.setItem(SYNC_KEY, JSON.stringify(c)); return; }
   if (d.c) { const c = S.lib.catalog.find(x => x.id === d.c); c[d.f] = e.target.type === 'number' ? n(e.target.value) : e.target.value; }
   if (d.lt) S.lib[d.lt] = e.target.value;
   save();
@@ -1304,13 +1383,276 @@ vlib.addEventListener('click', e => {
     case 'addcat': L.catalog.push({id:'t_' + uid(), cat:'Otros', label:'Nueva tarifa', type:'unit', unit:'h', price:0, text:''}); break;
     case 'delcat': L.catalog = L.catalog.filter(c => c.id !== id); break;
     case 'resetcat': if (!confirm('¿Reemplazar todas las tarifas por las de ejemplo?')) return; L.catalog = clone(DEFAULT_CATALOG); break;
-    case 'delblk': if (!confirm('¿Eliminar este bloque de la biblioteca?')) return; L.blocks = L.blocks.filter(b => b.id !== id); break;
+    case 'delblk': L.blocks = L.blocks.filter(b => b.id !== id); save(true); toast('Bloque quitado de la biblioteca', true); break;
     case 'backup': downloadJSON({type:'claustro-backup', version:1, date:todayISO(), data:S}, `Claustro_backup_${todayISO()}.json`); return;
     case 'restore': $('#file').click(); return;
+    case 'push': syncPush(); return;
+    case 'pull': syncPull(); return;
   }
   save(); renderLib();
 });
 
+/* =========================================================
+   COBROS (planilla)
+   ========================================================= */
+const COB = {sort:'date', dir:-1, filter:'all', group:true};
+function ledgerRow(over = {}) {
+  return Object.assign({id:uid(), name:'Nuevo trabajo', client:'', date:todayISO(), cur:'USD', amount:0, paid:0, rate:0, invoice:'', notes:'', projId:null}, over);
+}
+const owed = r => Math.max(n(r.amount) - n(r.paid), 0);
+const stateOf = r => n(r.amount) > 0 && n(r.paid) >= n(r.amount) ? 2 : (n(r.paid) > 0 ? 1 : 0);
+const STATE_TXT = ['pendiente', 'parcial', 'cobrado'];
+const cm = (v, cur) => money(v, cur);
+
+const toUSD = (r, v) => r.cur === 'USD' ? n(v) : (n(r.rate) > 0 ? n(v) / n(r.rate) : null);
+function usdSummary(list) {
+  const o = {t:0, p:0, f:0, miss:0};
+  list.forEach(r => { const t = toUSD(r, r.amount); if (t == null) { if (n(r.amount)) o.miss++; return; }
+    o.t += t; o.p += toUSD(r, r.paid); o.f += toUSD(r, owed(r)); });
+  return o;
+}
+function cobSummary() {
+  const out = {};
+  S.ledger.forEach(r => { const c = r.cur; out[c] = out[c] || {t:0, p:0, f:0, n:0};
+    out[c].t += n(r.amount); out[c].p += Math.min(n(r.paid), Math.max(n(r.amount), n(r.paid))); out[c].f += owed(r); out[c].n++; });
+  return out;
+}
+const monthKey = r => (r.date || '').slice(0, 7) || 'sin-fecha';
+function monthLabel(k) { if (k === 'sin-fecha') return 'Sin fecha'; const [y, m] = k.split('-'); return MESES_L[+m - 1] + ' ' + y; }
+function monthTotals(k) {
+  const out = {};
+  S.ledger.filter(r => monthKey(r) === k).forEach(r => { const c = r.cur; out[c] = out[c] || {t:0, p:0, f:0};
+    out[c].t += n(r.amount); out[c].p += n(r.paid); out[c].f += owed(r); });
+  return out;
+}
+function monthCells(k) {
+  const t = monthTotals(k), curs = Object.keys(t).sort();
+  const col = key => curs.map(c => `<span>${cm(t[c][key], c)}</span>`).join('') || '—';
+  const u = usdSummary(S.ledger.filter(r => monthKey(r) === k));
+  return {t: col('t'), p: col('p'), f: col('f'), u: `<span>${cm(u.t, 'USD')}</span><span class="mut" style="font-weight:400">falta ${cm(u.f, 'USD')}</span>`};
+}
+function updateMonthRow(k) {
+  const row = document.querySelector(`tr.mrow[data-m="${k}"]`); if (!row) return;
+  const c = monthCells(k);
+  row.querySelector('.m-t').innerHTML = c.t; row.querySelector('.m-p').innerHTML = c.p; row.querySelector('.m-f').innerHTML = c.f; row.querySelector('.m-u').innerHTML = c.u;
+}
+function renderCobSummary() {
+  const sm = cobSummary(), curs = Object.keys(sm).sort();
+  const el = document.getElementById('cobsum'); if (!el) return;
+  el.innerHTML = curs.length ? curs.map(c => `
+    <div><small>Total trabajos ${c}</small><b>${cm(sm[c].t, c)}</b></div>
+    <div><small>Cobrado ${c}</small><b>${cm(sm[c].p, c)}</b></div>
+    <div><small>Falta cobrar ${c}</small><b class="red">${cm(sm[c].f, c)}</b></div>`).join('')
+    : '<div><small>Sin trabajos cargados</small><b>—</b></div>';
+  const u = usdSummary(S.ledger);
+  if (S.ledger.some(r => r.cur === 'ARS')) el.innerHTML += `
+    <div style="border-color:var(--red)"><small>Todo en USD</small><b>${cm(u.t, 'USD')}</b></div>
+    <div style="border-color:var(--red)"><small>Cobrado en USD</small><b>${cm(u.p, 'USD')}</b></div>
+    <div style="border-color:var(--red)"><small>Falta cobrar en USD</small><b class="red">${cm(u.f, 'USD')}</b>${u.miss ? `<small style="color:var(--red);margin-top:4px">${u.miss} trabajo(s) en ARS sin dólar cargado</small>` : ''}</div>`;
+}
+function syncLedger() {
+  S.projects.forEach(p => {
+    if (p.noLedger) return;
+    let r = S.ledger.find(x => x.projId === p.id);
+    if (!r) { r = ledgerRow({projId: p.id}); S.ledger.unshift(r); }
+    if (r.locked) return;
+    r.name = p.name || p.title; r.client = p.client; r.date = p.date;
+    r.cur = p.currency; r.amount = Math.round(totals(p).out); if (p.currency === 'ARS' && n(p.rate) > 0 && !n(r.rate)) r.rate = n(p.rate);
+  });
+  save();
+}
+function usdCell(r) { const v = toUSD(r, r.amount); return v == null ? '<span class="red" style="font-weight:400">cargá dólar</span>' : cm(v, 'USD'); }
+function renderCobros() {
+  syncLedger();
+  const rows = S.ledger.slice()
+    .filter(r => COB.filter === 'all' || (COB.filter === 'open' ? stateOf(r) < 2 : stateOf(r) === 2))
+    .sort((a, b) => {
+      const k = COB.sort; let x = a[k], y = b[k];
+      if (k === 'owed') { x = owed(a); y = owed(b); }
+      if (k === 'state') { x = stateOf(a); y = stateOf(b); }
+      if (k === 'usd') { x = toUSD(a, a.amount) ?? -1; y = toUSD(b, b.amount) ?? -1; }
+      if (typeof x === 'number' || k === 'amount' || k === 'paid') { x = n(x); y = n(y); }
+      return (x > y ? 1 : x < y ? -1 : 0) * COB.dir;
+    });
+  const th = (k, t) => `<th data-sort="${k}">${t}${COB.sort === k ? (COB.dir > 0 ? ' ↑' : ' ↓') : ''}</th>`;
+  const projOpts = S.projects.map(p => `<option value="${p.id}">${esc(p.name)}${p.client ? ' · ' + esc(p.client) : ''}</option>`).join('');
+  $('#v-cobros').innerHTML = `<div class="cob">
+    <h2>COBROS · TRABAJOS DE CLAUSTRO <span class="syncst" id="syncst">${syncStatusTxt()}</span></h2>
+    <div class="cobsum" id="cobsum"></div>
+    <div class="cobbar">
+      <button class="btn fill" data-ca="add">＋ TRABAJO</button>
+      <select data-ca="fromproj"><option value="">＋ desde presupuesto…</option>${projOpts}</select>
+      <span class="seg">
+        <button data-ca="f" data-v="all" class="${COB.filter==='all'?'on':''}">todos</button>
+        <button data-ca="f" data-v="open" class="${COB.filter==='open'?'on':''}">por cobrar</button>
+        <button data-ca="f" data-v="done" class="${COB.filter==='done'?'on':''}">cobrados</button>
+      </span>
+      <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" data-ca="group" ${COB.group ? 'checked' : ''}> total por mes</label>
+      <span style="flex:1"></span>
+      <button class="btn" data-ca="csv">EXPORTAR CSV (Excel)</button>
+      <button class="btn" data-ca="pull">TRAER ↓</button>
+      <button class="btn" data-ca="push">SUBIR ↑</button>
+    </div>
+    <table class="sheet">
+      <thead><tr><th style="cursor:default"></th>${th('date','Fecha')}${th('name','Trabajo')}${th('client','Cliente')}${th('cur','Mon.')}${th('amount','Monto')}${th('paid','Cobrado')}${th('owed','Falta')}${th('state','Estado')}${th('rate','Dólar $')}${th('usd','Equiv. USD')}${th('invoice','Factura')}${th('notes','Notas')}</tr></thead>
+      <tbody>${(() => {
+        const rowHTML = r => {
+        const st = stateOf(r);
+        return `<tr class="${st === 2 ? 'paid' : ''}" data-row="${r.id}">
+          <td style="width:92px;text-align:center;white-space:nowrap">
+            <button class="ic" data-ca="del" data-id="${r.id}" title="Eliminar de la planilla" style="color:var(--red);font-size:13px">✕</button>
+            <button class="ic" data-ca="full" data-id="${r.id}" title="Marcar como cobrado" style="font-size:13px">✓</button>
+            ${r.projId && !r.locked ? '<span class="red" title="Viene de un presupuesto: se actualiza solo">↻</span>' : ''}</td>
+          <td style="width:120px"><input type="date" data-l="${r.id}" data-f="date" value="${r.date || ''}"></td>
+          <td><input data-l="${r.id}" data-f="name" value="${esc(r.name)}"></td>
+          <td style="width:160px"><input data-l="${r.id}" data-f="client" value="${esc(r.client)}"></td>
+          <td style="width:70px"><select data-l="${r.id}" data-f="cur"><option ${r.cur==='USD'?'selected':''}>USD</option><option ${r.cur==='ARS'?'selected':''}>ARS</option></select></td>
+          <td style="width:120px"><input type="number" min="0" step="any" data-l="${r.id}" data-f="amount" value="${n(r.amount) || ''}"></td>
+          <td style="width:120px"><input type="number" min="0" step="any" data-l="${r.id}" data-f="paid" value="${n(r.paid) || ''}"></td>
+          <td class="calc" style="width:120px" id="ow-${r.id}">${cm(owed(r), r.cur)}</td>
+          <td class="st" style="width:100px" id="sp-${r.id}"><span class="pill p${st}">${STATE_TXT[st]}</span></td>
+          <td style="width:100px">${r.cur === 'ARS' ? `<input type="number" min="0" step="any" data-l="${r.id}" data-f="rate" value="${n(r.rate) || ''}" placeholder="valor">` : '<span class="mut" style="padding:0 8px">—</span>'}</td>
+          <td class="calc" style="width:110px" id="us-${r.id}">${usdCell(r)}</td>
+          <td style="width:110px"><input data-l="${r.id}" data-f="invoice" value="${esc(r.invoice)}" placeholder="n°"></td>
+          <td><input data-l="${r.id}" data-f="notes" value="${esc(r.notes)}"></td>
+        </tr>`; };
+        if (!rows.length) return `<tr><td colspan="14" class="mut" style="padding:14px">Sin trabajos. Agregá uno o traelo desde un presupuesto.</td></tr>`;
+        if (!COB.group) return rows.map(rowHTML).join('');
+        const keys = [...new Set(rows.map(monthKey))].sort((a, b) => a === 'sin-fecha' ? 1 : b === 'sin-fecha' ? -1 : (a < b ? 1 : -1));
+        return keys.map(k => { const c = monthCells(k);
+          return `<tr class="mrow" data-m="${k}"><td colspan="5">${monthLabel(k)} <span class="mut" style="font-weight:400">· ${S.ledger.filter(r => monthKey(r) === k).length} trabajo(s)</span></td>
+            <td class="calc m-t">${c.t}</td><td class="calc m-p">${c.p}</td><td class="calc m-f" style="color:var(--red)">${c.f}</td><td></td><td></td><td class="calc m-u">${c.u}</td><td colspan="2"></td></tr>`
+            + rows.filter(r => monthKey(r) === k).map(rowHTML).join(''); }).join('');
+      })()}
+      </tbody>
+    </table>
+    <p class="hint" style="margin-top:12px">↻ = viene de un presupuesto y se actualiza solo (nombre, cliente, fecha, moneda y total). Si editás alguno de esos datos acá, deja de actualizarse. ✕ lo saca de la planilla sin borrar el presupuesto. Se guarda en este navegador y entra en el backup. Para compartirla con otra persona sin hacerla pública, configurá "Sincronizar · repo privado" en Biblioteca y usá Subir / Traer.</p>
+  </div>`;
+  renderCobSummary();
+}
+const vcob = $('#v-cobros');
+vcob.addEventListener('input', e => {
+  const d = e.target.dataset; if (!d.l) return;
+  const r = S.ledger.find(x => x.id === d.l); if (!r) return;
+  r[d.f] = e.target.type === 'number' ? n(e.target.value) : e.target.value;
+  if (r.projId && ['name','client','date','cur','amount'].includes(d.f)) r.locked = true;
+  save();
+  const ow = document.getElementById('ow-' + r.id); if (ow) ow.textContent = cm(owed(r), r.cur);
+  const st = stateOf(r), sp = document.getElementById('sp-' + r.id);
+  if (sp) sp.innerHTML = `<span class="pill p${st}">${STATE_TXT[st]}</span>`;
+  e.target.closest('tr').classList.toggle('paid', st === 2);
+  const us = document.getElementById('us-' + r.id); if (us) us.innerHTML = usdCell(r);
+  updateMonthRow(monthKey(r));
+  renderCobSummary();
+});
+vcob.addEventListener('change', e => {
+  const d = e.target.dataset;
+  if (d.ca === 'fromproj' && e.target.value) {
+    const p = S.projects.find(x => x.id === e.target.value);
+    if (S.ledger.some(x => x.projId === p.id)) { toast('Ese presupuesto ya está en la planilla'); renderCobros(); return; }
+    p.noLedger = false; save(); renderCobros(); toast('Trabajo agregado'); return;
+  }
+  if (d.ca === 'group') { COB.group = e.target.checked; renderCobros(); return; }
+  if (d.f === 'cur' || d.f === 'date') renderCobros();
+});
+vcob.addEventListener('click', e => {
+  const s2 = e.target.closest('[data-sort]');
+  if (s2) { const k = s2.dataset.sort; COB.dir = COB.sort === k ? -COB.dir : 1; COB.sort = k; renderCobros(); return; }
+  const a = e.target.closest('[data-ca]'); if (!a || a.tagName === 'SELECT') return;
+  const id = a.dataset.id;
+  switch (a.dataset.ca) {
+    case 'add': S.ledger.unshift(ledgerRow()); save(); renderCobros();
+      setTimeout(() => { const i = vcob.querySelector('tbody input[data-f=name]'); if (i) i.select(); }, 0); return;
+    case 'del': { const r = S.ledger.find(x => x.id === id); if (!r) return;
+      if (r.projId) { const p = S.projects.find(x => x.id === r.projId); if (p) p.noLedger = true; }
+      S.ledger = S.ledger.filter(x => x.id !== id); save(true); renderCobros(); toast(`"${r.name || 'Trabajo'}" eliminado de cobros`, true); return; }
+    case 'full': { const r = S.ledger.find(x => x.id === id); r.paid = n(r.amount); break; }
+    case 'f': COB.filter = a.dataset.v; break;
+    case 'csv': exportCSV(); return;
+    case 'push': syncPush(); return;
+    case 'pull': syncPull(); return;
+  }
+  save(); renderCobros();
+});
+function exportCSV() {
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const num = v => String(Math.round(n(v) * 100) / 100).replace('.', ',');
+  const head = ['Mes','Fecha','Trabajo','Cliente','Moneda','Monto','Cobrado','Falta','Estado','Dolar del dia','Equiv USD','Falta USD','Factura','Notas'];
+  const lines = [head.map(q).join(';')].concat(S.ledger.map(r =>
+    [monthLabel(monthKey(r)), fdate(r.date), r.name, r.client, r.cur, num(r.amount), num(r.paid), num(owed(r)), STATE_TXT[stateOf(r)], r.cur === 'ARS' ? num(r.rate) : '', toUSD(r, r.amount) == null ? '' : num(toUSD(r, r.amount)), toUSD(r, owed(r)) == null ? '' : num(toUSD(r, owed(r))), r.invoice, r.notes].map((v, i) => (i >= 5 && i <= 7) || (i >= 9 && i <= 11) ? v : q(v)).join(';')));
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], {type:'text/csv;charset=utf-8'}));
+  a.download = `Claustro_cobros_${todayISO()}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* =========================================================
+   SINCRONIZAR CON REPO PRIVADO DE GITHUB
+   ========================================================= */
+const SYNC_KEY = 'claustro-sync';
+function syncCfg() { try { return Object.assign({owner:'sof-bot', repo:'presupuestos-datos', path:'claustro-datos.json', token:''}, JSON.parse(localStorage.getItem(SYNC_KEY)) || {}); } catch(e) { return {owner:'sof-bot', repo:'presupuestos-datos', path:'claustro-datos.json', token:''}; } }
+function syncFormHTML() {
+  const c = syncCfg();
+  const f = (k, l, t = 'text', ph = '') => `<div class="row"><label>${l}</label><input class="grow" type="${t}" data-sy="${k}" value="${esc(c[k])}" placeholder="${ph}" autocomplete="off"></div>`;
+  return f('owner', 'Usuario') + f('repo', 'Repositorio') + f('path', 'Archivo') + f('token', 'Clave (token)', 'password', 'github_pat_…') +
+    `<div class="addrow"><button class="btn" data-lact="pull">TRAER ↓</button><button class="btn fill" data-lact="push">SUBIR ↑</button></div>
+     <p class="syncst" style="margin-top:8px">${syncStatusTxt()}</p>`;
+}
+function syncStatusTxt() {
+  const c = syncCfg(), last = localStorage.getItem(SYNC_KEY + '-last');
+  if (!c.token) return 'sin sincronizar (configurar en Biblioteca)';
+  return last ? 'última sincronización: ' + new Date(last).toLocaleString('es-AR', {dateStyle:'short', timeStyle:'short'}) : 'sincronización configurada';
+}
+const b64e = str => btoa(unescape(encodeURIComponent(str)));
+const b64d = str => decodeURIComponent(escape(atob(str.replace(/\n/g, ''))));
+async function gh(method, body) {
+  const c = syncCfg();
+  if (!c.token || !c.owner || !c.repo) { alert('Configurá usuario, repositorio y clave en Biblioteca → Sincronizar.'); throw new Error('nocfg'); }
+  const url = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}/contents/${c.path.split('/').map(encodeURIComponent).join('/')}`;
+  const res = await fetch(url + (method === 'GET' ? '?t=' + Date.now() : ''), {method, headers:{Authorization:'Bearer ' + c.token, Accept:'application/vnd.github+json'}, body: body ? JSON.stringify(body) : undefined, cache:'no-store'});
+  return res;
+}
+function afterSync(msg) { localStorage.setItem(SYNC_KEY + '-last', new Date().toISOString()); toast(msg); renderAll(); }
+async function syncPull() {
+  try {
+    const res = await gh('GET');
+    if (res.status === 404) { alert('Todavía no hay datos en el repo (o el repo/archivo no existe). Usá SUBIR primero.'); return; }
+    if (res.status === 401 || res.status === 403) { alert('La clave no tiene acceso a ese repositorio.'); return; }
+    if (!res.ok) { alert('Error al traer: ' + res.status); return; }
+    const j = await res.json(), data = JSON.parse(b64d(j.content));
+    if (!data.projects) throw new Error('formato');
+    if (!confirm('Esto reemplaza los presupuestos, cobros y biblioteca de este navegador por los del repo. ¿Continuar?')) return;
+    localStorage.setItem(SYNC_KEY + '-sha', j.sha);
+    S = data; S.projects.forEach(migrateProject); if (!Array.isArray(S.ledger)) S.ledger = [];
+    if (!S.lib.ganttStyle) S.lib.ganttStyle = clone(GANTT_PRESETS.negro);
+    if (!S.projects.find(p => p.id === S.active)) S.active = S.projects[0].id;
+    save(); afterSync('Datos traídos del repo');
+  } catch(err) { if (err.message !== 'nocfg') alert('No se pudo traer: ' + err.message); }
+}
+async function syncPush() {
+  try {
+    let sha = null;
+    const cur = await gh('GET');
+    if (cur.status === 401 || cur.status === 403) { alert('La clave no tiene acceso a ese repositorio.'); return; }
+    if (cur.ok) {
+      const j = await cur.json(); sha = j.sha;
+      const mine = localStorage.getItem(SYNC_KEY + '-sha');
+      if (mine && mine !== sha && !confirm('Alguien subió cambios desde la última vez que trajiste. Si subís ahora, se pisan. Recomendado: Cancelar y TRAER primero. ¿Subir igual?')) return;
+    } else if (cur.status !== 404) { alert('Error: ' + cur.status); return; }
+    const res = await gh('PUT', {message: 'sync ' + new Date().toISOString(), content: b64e(JSON.stringify(S)), ...(sha ? {sha} : {})});
+    if (!res.ok) { alert('No se pudo subir (' + res.status + '). Probá TRAER y volver a subir.'); return; }
+    const j = await res.json(); localStorage.setItem(SYNC_KEY + '-sha', j.content.sha);
+    afterSync('Datos subidos al repo privado');
+  } catch(err) { if (err.message !== 'nocfg') alert('No se pudo subir: ' + err.message); }
+}
+
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const k = e.key.toLowerCase(), a = document.activeElement;
+  const editing = a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && a.type !== 'checkbox';
+  if (editing) return; // dentro de un campo, el navegador deshace el texto
+  if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
+  else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
+});
 /* atajo: Ctrl/Cmd+S guarda JSON del presupuesto activo */
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); downloadJSON({type:'claustro-presupuesto', version:1, project:P()}, fileBase(P()) + '.json'); }
@@ -1320,11 +1662,14 @@ window.addEventListener('afterprint', () => { $('#pagestyle').textContent = '@pa
 
 S = load(); if (!S) init();
 S.projects.forEach(migrateProject);
+HIST.last = null;
+if (!Array.isArray(S.ledger)) S.ledger = [];
 save();
 if (!S.lib.ganttStyle) S.lib.ganttStyle = clone(GANTT_PRESETS.negro);
 if (S.lib.ganttStyle.v !== 3) { Object.assign(S.lib.ganttStyle, {cell:7, labelW:58, fill:100, v:3}); }
 if ((S.lib.ganttStyle.v || 0) < 5) { S.lib.ganttStyle.cell = 16; S.lib.ganttStyle.v = 5; }
 renderAll();
+HIST.last = JSON.stringify(S); HIST.base = null; HIST.undo = []; updateHistBtns();
 </script>
 </body>
 </html>
