@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Claustro · Presupuestos</title>
 <!--
-  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v2.9
+  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v3.0
   Archivos opcionales (misma carpeta que este index.html):
     assets/logo.svg      → logo para el PDF (si no existe, se usa el texto "claustro")
     assets/logo-ui.svg   → logo para la interfaz (si no existe, se usa texto)
@@ -125,7 +125,7 @@ input[type=checkbox]:checked{background:var(--red);border-color:var(--red)}
 .warn{color:var(--red);font-size:11px;margin-top:4px}
 
 /* ---------- PAPER (hoja) ---------- */
-.paper{width:210mm;min-height:297mm;background:#fff;color:#111;margin:36px auto 60px;padding:14mm 17mm;font:8.4pt/1.38 var(--doc);box-shadow:0 0 0 1px #222,0 20px 60px rgba(0,0,0,.6)}
+.paper{width:210mm;min-height:297mm;background:#fff;color:#111;margin:36px auto 60px;padding:14mm 17mm;font:var(--fs,8.4pt)/var(--lh,1.38) var(--doc);box-shadow:0 0 0 1px #222,0 20px 60px rgba(0,0,0,.6)}
 .paper.land{width:297mm;min-height:210mm;padding:12mm 13mm}
 .ptab{width:100%;border-collapse:collapse}
 .ptab>thead td,.ptab>tbody td{padding:0}
@@ -137,7 +137,9 @@ input[type=checkbox]:checked{background:var(--red);border-color:var(--red)}
 .ptitle{font-weight:700;text-transform:uppercase;margin:0 0 4mm;font-size:8.6pt}
 .psub,.pintro{font-size:7.4pt;margin:0}
 .pintro{margin-bottom:2mm}
-.pblock{margin-top:5mm}
+.pblock{margin-top:var(--bgap,5mm)}
+.ptext ul,.ptext ol{margin:0;padding-left:5mm;white-space:normal}
+.ptext div{min-height:1em}
 .pblock h3{font-size:8.4pt;margin:0;display:flex;gap:3mm;break-after:avoid}
 .pblock h3 .pt{flex:1}
 .pblock h3 .pp{font-weight:700;white-space:nowrap}
@@ -281,6 +283,10 @@ table.sheet{width:100%;border-collapse:collapse;background:#030303}
 
 .toast{position:fixed;bottom:18px;right:18px;background:var(--red);color:#000;padding:6px 12px;font-weight:700;opacity:0;transition:opacity .3s;pointer-events:none;z-index:9}
 .toast.on{pointer-events:auto}
+.rtbar{position:fixed;display:none;z-index:20;background:#000;border:1px solid var(--red);padding:2px;gap:2px}
+.rtbar.on{display:flex}
+.rtbar button{background:none;border:0;color:#fff;min-width:26px;height:24px;cursor:pointer;font:12px var(--ui)}
+.rtbar button:hover{background:var(--red);color:#000}
 .toast button{margin-left:12px;background:#000;color:var(--red);border:0;padding:3px 9px;font-weight:700;cursor:pointer}
 .hist{display:flex;gap:2px}
 .hist button{background:none;border:1px solid var(--line);color:var(--fg);width:30px;height:28px;cursor:pointer;font-size:14px}
@@ -335,6 +341,15 @@ table.sheet{width:100%;border-collapse:collapse;background:#030303}
 
 <input type="file" id="file" accept=".json,application/json" hidden>
 <div class="toast" id="toast"></div>
+<div id="rtbar" class="rtbar">
+  <button data-rt="bold" title="Negrita (Ctrl+B)"><b>B</b></button>
+  <button data-rt="italic" title="Cursiva (Ctrl+I)"><i>I</i></button>
+  <button data-rt="underline" title="Subrayado (Ctrl+U)"><u>U</u></button>
+  <button data-rt="insertUnorderedList" title="Lista con viñetas">•</button>
+  <button data-rt="smaller" title="Más chico">A−</button>
+  <button data-rt="bigger" title="Más grande">A+</button>
+  <button data-rt="removeFormat" title="Quitar formato">⌫</button>
+</div>
 
 <script>
 /* =========================================================
@@ -760,6 +775,12 @@ function renderPanel() {
       </div>
       <p class="hint">Tildá las que van en el PDF. ⤓ guarda una consideración nueva en la biblioteca para otros presupuestos.</p>
     `) +
+    sec('fmt', 'TEXTO DEL PDF', `
+      <div class="row"><label>Tamaño de letra</label><input type="number" min="6" max="14" step="0.2" data-fm="size" value="${(p.fmt || {}).size ?? 8.4}">pt</div>
+      <div class="row"><label>Interlineado</label><input type="number" min="1" max="2.5" step="0.05" data-fm="lh" value="${(p.fmt || {}).lh ?? 1.38}"></div>
+      <div class="row"><label>Espacio entre bloques</label><input type="number" min="0" max="20" step="0.5" data-fm="gap" value="${(p.fmt || {}).gap ?? 5}">mm</div>
+      <p class="hint">Negrita, cursiva, subrayado, listas y tamaño: seleccioná texto en la hoja y usá la barrita que aparece (o Ctrl+B / Ctrl+I / Ctrl+U). Enter agrega espacio entre renglones.</p>
+    `) +
     sec('ajustes', 'AJUSTES', `
       <div class="row"><label>Descuento</label><input type="number" min="0" step="any" data-k="disc" value="${p.disc}">%<span class="mut">sobre honorarios</span></div>
       <div class="row"><label>Recargo</label><input type="number" min="0" step="any" data-k="surcharge" value="${p.surcharge}">%<span class="mut">urgencia, etc.</span></div>
@@ -820,7 +841,25 @@ function headHTML(p) {
     </div>
   </div>`;
 }
-const ce = (f, v, cls = '', ph = '') => `<div contenteditable data-sf="${f}" class="${cls} ce-empty" data-ph="${ph}">${esc(v)}</div>`;
+const RICH_TAGS = new Set(['B','STRONG','I','EM','U','BR','DIV','P','UL','OL','LI','SPAN']);
+function cleanHTML(html) {
+  const t = document.createElement('template'); t.innerHTML = String(html || '');
+  (function walk(node) {
+    [...node.childNodes].forEach(ch => {
+      if (ch.nodeType === 1) {
+        walk(ch);
+        if (!RICH_TAGS.has(ch.tagName)) { ch.replaceWith(...ch.childNodes); return; }
+        const fs = ch.style && ch.style.fontSize;
+        [...ch.attributes].forEach(a => ch.removeAttribute(a.name));
+        if (fs && /^[\d.]+(em|pt|px|%)$/.test(fs)) ch.style.fontSize = fs;
+      } else if (ch.nodeType !== 3) ch.remove();
+    });
+  })(t.content);
+  const d = document.createElement('div'); d.appendChild(t.content.cloneNode(true)); return d.innerHTML;
+}
+const rich = (html, text) => html ? cleanHTML(html) : esc(text);
+const pRich = (p, f) => (p.rich || {})[f];
+const ce = (f, v, cls = '', ph = '') => `<div contenteditable data-sf="${f}" data-rich="1" class="${cls} ce-empty" data-ph="${ph}">${rich(pRich(P(), f), v)}</div>`;
 
 function renderSheet() {
   const p = P(), t = totals(p), cur = p.currency;
@@ -831,7 +870,7 @@ function renderSheet() {
     const title = b.numbered ? b.title : b.title.toUpperCase();
     return `<div class="pblock">
       <h3><span class="pt">${num}<span contenteditable data-sbt="${b.id}">${esc(title)}</span></span>${p.showBlockPrices ? `<span class="pp ${hasManPrice(b, p) ? 'man' : ''}" contenteditable data-man="b:${b.id}" title="Clic para escribir el precio a mano (vacío = calculado)">${money(blockOut(b, p, t.k), cur)}</span>` : ''}</h3>
-      <div class="ptext" contenteditable data-sb="${b.id}">${esc(blockText(b))}</div>
+      <div class="ptext" contenteditable data-rich="1" data-sb="${b.id}">${b.manual != null ? rich(b.manualHtml, b.manual) : esc(autoText(b))}</div>
     </div>`;
   }).join('');
 
@@ -847,7 +886,8 @@ function renderSheet() {
       ${t.iva ? `<div class="leader"><span>IVA ${p.iva}%</span><span class="d"></span><span>+${conv(t.iva)}</span></div>` : ''}
     </div>` : '';
 
-  const html = `<div class="paper" id="paper-budget"><table class="ptab">
+  const fm = Object.assign({size:8.4, lh:1.38, gap:5}, p.fmt || {});
+  const html = `<div class="paper" id="paper-budget" style="--fs:${n(fm.size)}pt;--lh:${n(fm.lh)};--bgap:${n(fm.gap)}mm"><table class="ptab">
     <thead><tr><td>${headHTML(p)}</td></tr></thead>
     <tbody><tr><td>
       ${ce('title', p.title, 'ptitle', 'Título de la propuesta')}
@@ -855,7 +895,7 @@ function renderSheet() {
       ${ce('intro', p.intro, 'pintro', 'Introducción')}
       ${blocks}
       ${rent}
-      ${p.conditions.some(c => c.on) ? `<div class="pblock"><h3>CONSIDERACIONES</h3>${p.conditions.filter(c => c.on).map(c => `<div class="ptext" contenteditable data-sc="${c.id}">${esc(c.text)}</div>`).join('')}</div>` : ''}
+      ${p.conditions.some(c => c.on) ? `<div class="pblock"><h3>CONSIDERACIONES</h3>${p.conditions.filter(c => c.on).map(c => `<div class="ptext" contenteditable data-rich="1" data-sc="${c.id}">${rich(c.html, c.text)}</div>`).join('')}</div>` : ''}
       ${adj}
       <div class="ptotal leader"><span>Total</span><span class="d"></span><span class="${t.manual ? 'man' : ''}" contenteditable data-man="total" title="Clic para escribir el total a mano (vacío = calculado)">${money(t.out, cur)}</span></div>
       <div class="pblock ppay"><h3>CONDICIONES DE PAGO</h3>${ce('payment', p.payment, 'ptext', 'Condiciones de pago')}</div>
@@ -872,10 +912,10 @@ function renderSheet() {
   const v = document.getElementById(id);
   v.addEventListener('input', e => {
     const el = e.target.closest('[contenteditable]'); if (!el) return;
-    const p = P(), txt = el.innerText.replace(/\n$/, '');
-    if (el.dataset.sf) p[el.dataset.sf] = txt;
-    if (el.dataset.sb) { const b = p.blocks.find(x => x.id === el.dataset.sb); b.manual = txt; }
-    if (el.dataset.sc) { const c = p.conditions.find(x => x.id === el.dataset.sc); if (c) c.text = txt; }
+    const p = P(), txt = el.innerText.replace(/\n$/, ''), html = el.dataset.rich ? cleanHTML(el.innerHTML) : null;
+    if (el.dataset.sf) { p[el.dataset.sf] = txt; p.rich = p.rich || {}; if (html != null) p.rich[el.dataset.sf] = html; else delete p.rich[el.dataset.sf]; }
+    if (el.dataset.sb) { const b = p.blocks.find(x => x.id === el.dataset.sb); b.manual = txt; b.manualHtml = html; }
+    if (el.dataset.sc) { const c = p.conditions.find(x => x.id === el.dataset.sc); if (c) { c.text = txt; c.html = html; } }
     if (el.dataset.sbt) { const b = p.blocks.find(x => x.id === el.dataset.sbt); b.title = txt; }
     save();
   });
@@ -923,7 +963,7 @@ function onField(e) {
   const val = el.type === 'checkbox' ? el.checked : (el.type === 'number' ? n(el.value) : el.value);
   let structural = false;
   if (d.k) {
-    p[d.k] = val;
+    p[d.k] = val; if (p.rich) delete p.rich[d.k];
     if (d.k === 'name') renderTabs();
     if (['rentOn'].includes(d.k)) structural = true;
   } else if (d.i) {
@@ -934,9 +974,11 @@ function onField(e) {
   } else if (d.b) {
     const b = p.blocks.find(x => x.id === d.b); if (d.f === 'cal') b.noCal = !val; else b[d.f] = val;
     if (d.f === 'on' || d.f === 'numbered') structural = true;
+  } else if (d.fm) {
+    p.fmt = p.fmt || {}; p.fmt[d.fm] = n(el.value);
   } else if (d.cd) {
     const c = p.conditions.find(x => x.id === d.cd); if (!c) return;
-    c[d.f] = d.f === 'text' ? el.value : val;
+    c[d.f] = d.f === 'text' ? el.value : val; if (d.f === 'text') c.html = null;
     if (d.f === 'on') el.closest('.it').classList.toggle('off', !val);
   } else if (d.r) {
     const r = p.rentals.find(x => x.id === d.r); r[d.f] = val;
@@ -1000,7 +1042,7 @@ panel.addEventListener('click', e => {
                     const ex = S.lib.blocks.findIndex(x => x.title === c.title);
                     if (ex >= 0 && confirm(`Ya existe "${c.title}" en la biblioteca. ¿Reemplazarlo?`)) S.lib.blocks[ex] = c; else if (ex < 0) S.lib.blocks.push(c); else return;
                     toast('Bloque guardado en biblioteca'); break; }
-    case 'reauto': b.manual = null; break;
+    case 'reauto': b.manual = null; b.manualHtml = null; break;
     case 'bunman': b.manPrice = null; break;
     case 'txt':   UI.openTxt[id] = !UI.openTxt[id]; break;
     case 'delitem': toast('Variable eliminada', true); { const bb = p.blocks.find(x => x.id === a.dataset.b); bb.items = bb.items.filter(i => i.id !== id); break; }
@@ -1012,7 +1054,7 @@ panel.addEventListener('click', e => {
     case 'addrent': p.rentals.push({id:uid(), desc:'', price:0, cur:'USD'}); p.rentOn = true; break;
     case 'delrent': p.rentals = p.rentals.filter(r => r.id !== id); break;
     case 'resettexts': if (!confirm('¿Reemplazar consideraciones, condiciones de pago y nota por los de la biblioteca?')) return;
-                    p.conditions = condFromText(S.lib.conditions, true); p.payment = S.lib.payment; p.note = S.lib.note; break;
+                    p.conditions = condFromText(S.lib.conditions, true); p.payment = S.lib.payment; p.note = S.lib.note; if (p.rich) { delete p.rich.payment; delete p.rich.note; } break;
     // gantt
     case 'tadd': {
       const g = p.gantt, kind = a.dataset.v || 'claustro';
@@ -1690,6 +1732,34 @@ document.addEventListener('keydown', e => {
   if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo(); }
   else if ((k === 'z' && e.shiftKey) || k === 'y') { e.preventDefault(); redo(); }
 });
+/* ---- barra de formato del texto ---- */
+const rtbar = document.getElementById('rtbar');
+function richHost() {
+  const sel = window.getSelection(); if (!sel.rangeCount) return null;
+  const n0 = sel.anchorNode; const el = n0 && (n0.nodeType === 1 ? n0 : n0.parentElement);
+  return el ? el.closest('#v-budget [contenteditable][data-rich]') : null;
+}
+document.addEventListener('selectionchange', () => {
+  const host = richHost(), sel = window.getSelection();
+  if (!host || sel.isCollapsed) { rtbar.classList.remove('on'); return; }
+  const rc = sel.getRangeAt(0).getBoundingClientRect();
+  rtbar.classList.add('on');
+  rtbar.style.left = Math.max(8, rc.left + rc.width / 2 - rtbar.offsetWidth / 2) + 'px';
+  rtbar.style.top = Math.max(8, rc.top - rtbar.offsetHeight - 8) + 'px';
+});
+rtbar.addEventListener('mousedown', e => {
+  e.preventDefault();
+  const b = e.target.closest('[data-rt]'); if (!b) return;
+  const host = richHost(); if (!host) return;
+  const cmd = b.dataset.rt;
+  document.execCommand('styleWithCSS', false, false);
+  if (cmd === 'bigger' || cmd === 'smaller') {
+    document.execCommand('fontSize', false, '7');
+    host.querySelectorAll('font[size="7"]').forEach(f => { const sp = document.createElement('span'); sp.style.fontSize = cmd === 'bigger' ? '1.25em' : '0.85em'; sp.append(...f.childNodes); f.replaceWith(sp); });
+  } else document.execCommand(cmd, false, null);
+  host.dispatchEvent(new Event('input', {bubbles: true}));
+});
+
 /* atajo: Ctrl/Cmd+S guarda JSON del presupuesto activo */
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); downloadJSON({type:'claustro-presupuesto', version:1, project:P()}, fileBase(P()) + '.json'); }
