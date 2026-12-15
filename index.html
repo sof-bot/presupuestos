@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Claustro · Presupuestos</title>
 <!--
-  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v2.8
+  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v2.9
   Archivos opcionales (misma carpeta que este index.html):
     assets/logo.svg      → logo para el PDF (si no existe, se usa el texto "claustro")
     assets/logo-ui.svg   → logo para la interfaz (si no existe, se usa texto)
@@ -640,6 +640,11 @@ function catOptions() {
     `<optgroup label="${esc(g)}">${list.map(c => `<option value="${c.id}">${esc(c.label)} · u$${c.price}${c.type==='fixed'?'':'/'+(c.type==='jornada'?'h':c.unit)}</option>`).join('')}</optgroup>`).join('');
 }
 
+// subtotales del panel en la moneda elegida (ARS usa el dólar cargado)
+function pm(v) {
+  const p = P();
+  return p.currency === 'ARS' && n(p.rate) > 0 ? money(v * n(p.rate), 'ARS') : 'u$' + Math.round(v).toLocaleString('es-AR');
+}
 function itemHTML(b, it) {
   let q = '';
   if (it.type === 'unit') q = `<input type="number" min="0" step="any" data-i="${it.id}" data-f="qty" value="${it.qty}">${esc(it.unit)} ×u$<input class="pr" type="number" min="0" step="any" data-i="${it.id}" data-f="price" value="${it.price}">`;
@@ -649,7 +654,7 @@ function itemHTML(b, it) {
   return `<div class="it ${it.on ? '' : 'off'}" data-row="${it.id}">
     <input type="checkbox" data-i="${it.id}" data-f="on" ${it.on ? 'checked' : ''}>
     <input class="il" data-i="${it.id}" data-f="label" value="${esc(it.label)}">
-    <span class="st" id="st-${it.id}">u$${Math.round(itemTotal(it)).toLocaleString('es-AR')}</span>
+    <span class="st" id="st-${it.id}">${pm(itemTotal(it))}</span>
     <span><button class="ic" data-act="txt" data-id="${it.id}" title="Texto / tipo / eliminar">¶</button></span>
     <span class="iq">${q}</span>
     ${open ? `<div class="itxt">
@@ -677,7 +682,7 @@ function renderPanel() {
         <input type="checkbox" data-b="${b.id}" data-f="on" ${b.on ? 'checked' : ''} title="Incluir bloque">
         <span class="bn">${label}</span>
         <input class="bt" data-b="${b.id}" data-f="title" value="${esc(b.title)}">
-        <span class="st" id="bt-${b.id}" ${hasManPrice(b, p) ? 'style="color:var(--red)" title="Precio a mano en el PDF"' : ''}>${hasManPrice(b, p) ? money(b.manPrice, p.currency) : 'u$' + Math.round(blockTotal(b)).toLocaleString('es-AR')}</span>
+        <span class="st" id="bt-${b.id}" ${hasManPrice(b, p) ? 'style="color:var(--red)" title="Precio a mano en el PDF"' : ''}>${hasManPrice(b, p) ? money(b.manPrice, p.currency) : pm(blockTotal(b))}</span>
         <button class="ic" data-act="bup" data-id="${b.id}" title="Subir">↑</button>
         <button class="ic" data-act="bdown" data-id="${b.id}" title="Bajar">↓</button>
         <button class="ic" data-act="bfold" data-id="${b.id}" title="Plegar">${UI.closed['b'+b.id] ? '+' : '−'}</button>
@@ -725,7 +730,7 @@ function renderPanel() {
       <div class="row"><label>Dólar BNA venta</label>$<input type="number" min="0" step="any" style="width:90px" data-k="rate" value="${p.rate || ''}" placeholder="0"><span class="mut">ARS por USD (del día)</span></div>
       <div class="row"><label>Precio por bloque</label><input type="checkbox" data-k="showBlockPrices" ${p.showBlockPrices ? 'checked' : ''}><span class="mut">mostrar en el PDF (si no, solo total)</span></div>
       <p class="hint">Los precios por bloque y el total se pueden escribir a mano directo en la hoja: clic sobre el número. Si lo borrás, vuelve al calculado.</p>
-      <p class="hint">Las tarifas se cargan en USD. Si elegís ARS, el PDF muestra el total convertido con el dólar que cargues.</p>
+      <p class="hint">Las tarifas se cargan en USD (×u$). Si elegís ARS, los subtotales del panel y el PDF se muestran en pesos con el dólar que cargues.</p>
     `) +
     sec('bloques', 'BLOQUES Y VARIABLES', blocks + `
       <div class="addrow"><select data-act="addblock">
@@ -793,8 +798,8 @@ function renderTotals() {
 function softUpdate() {
   const p = P();
   p.blocks.forEach(b => {
-    const el = document.getElementById('bt-' + b.id); if (el && !hasManPrice(b, p)) el.textContent = 'u$' + Math.round(blockTotal(b)).toLocaleString('es-AR');
-    b.items.forEach(it => { const s = document.getElementById('st-' + it.id); if (s) s.textContent = 'u$' + Math.round(itemTotal(it)).toLocaleString('es-AR'); });
+    const el = document.getElementById('bt-' + b.id); if (el && !hasManPrice(b, p)) el.textContent = pm(blockTotal(b));
+    b.items.forEach(it => { const s = document.getElementById('st-' + it.id); if (s) s.textContent = pm(itemTotal(it)); });
   });
   renderSheet(); renderTotals();
 }
