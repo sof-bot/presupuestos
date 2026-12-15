@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Claustro · Presupuestos</title>
 <!--
-  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v2.7
+  CLAUSTRO · GENERADOR DE PRESUPUESTOS · v2.8
   Archivos opcionales (misma carpeta que este index.html):
     assets/logo.svg      → logo para el PDF (si no existe, se usa el texto "claustro")
     assets/logo-ui.svg   → logo para la interfaz (si no existe, se usa texto)
@@ -154,6 +154,8 @@ input[type=checkbox]:checked{background:var(--red);border-color:var(--red)}
 .paper [contenteditable]:focus{box-shadow:0 0 0 1px var(--red);background:#fff6f6}
 .paper .ce-empty:empty:before{content:attr(data-ph);color:#bbb}
 .paper .clickable{cursor:pointer}
+.paper .man{box-shadow:inset 0 -1px 0 var(--red)}
+.paper [data-man]{cursor:text}
 
 /* ---------- GANTT ---------- */
 .task{border:1px solid var(--line);padding:8px;margin-bottom:8px}
@@ -295,6 +297,7 @@ table.sheet{width:100%;border-collapse:collapse;background:#030303}
   .paper,.paper.land{margin:0;padding:0;width:auto;min-height:0;box-shadow:none}
   .paper [contenteditable]:hover,.paper [contenteditable]:focus{box-shadow:none;background:none}
   .paper .ce-empty:empty{display:none}
+  .paper .man{box-shadow:none!important}
   .gbg.we{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .gr,.gm,.gbg{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
@@ -543,6 +546,12 @@ function itemTotal(it) {
 function blockTotal(b) { return b.items.filter(i => i.on).reduce((a, i) => a + itemTotal(i), 0); }
 function rentUSD(r, p) { return r.cur === 'ARS' ? (p.rate > 0 ? n(r.price) / p.rate : 0) : n(r.price); }
 
+const hasManPrice = (b, p) => b.manPrice != null && b.manCur === p.currency;
+const blockOut = (b, p, k) => hasManPrice(b, p) ? n(b.manPrice) : blockTotal(b) * k;
+function parseMoney(t) {
+  const c = String(t || '').replace(/[^\d,]/g, '').replace(',', '.');
+  return c === '' ? null : (isFinite(parseFloat(c)) ? parseFloat(c) : null);
+}
 function totals(p) {
   const hon = p.blocks.filter(b => b.on).reduce((a, b) => a + blockTotal(b), 0);
   const eq = p.rentOn ? p.rentals.reduce((a, r) => a + rentUSD(r, p), 0) : 0;
@@ -552,9 +561,12 @@ function totals(p) {
   const iva = base * n(p.iva) / 100;
   const total = base + iva;
   const k = p.currency === 'ARS' ? n(p.rate) : 1;
-  let out = total * k;
-  if (n(p.round) > 0) out = Math.round(out / n(p.round)) * n(p.round);
-  return {hon, eq, disc, sur, base, iva, total, k, out};
+  const delta = p.blocks.filter(b => b.on && hasManPrice(b, p)).reduce((a, b) => a + n(b.manPrice) - blockTotal(b) * k, 0);
+  let auto = total * k + delta;
+  if (n(p.round) > 0) auto = Math.round(auto / n(p.round)) * n(p.round);
+  const manual = p.manTotal != null && p.manTotalCur === p.currency;
+  const out = manual ? n(p.manTotal) : auto;
+  return {hon, eq, disc, sur, base, iva, total, k, out, auto, manual};
 }
 
 function fillText(t, it) {
@@ -665,7 +677,7 @@ function renderPanel() {
         <input type="checkbox" data-b="${b.id}" data-f="on" ${b.on ? 'checked' : ''} title="Incluir bloque">
         <span class="bn">${label}</span>
         <input class="bt" data-b="${b.id}" data-f="title" value="${esc(b.title)}">
-        <span class="st" id="bt-${b.id}">u$${Math.round(blockTotal(b)).toLocaleString('es-AR')}</span>
+        <span class="st" id="bt-${b.id}" ${hasManPrice(b, p) ? 'style="color:var(--red)" title="Precio a mano en el PDF"' : ''}>${hasManPrice(b, p) ? money(b.manPrice, p.currency) : 'u$' + Math.round(blockTotal(b)).toLocaleString('es-AR')}</span>
         <button class="ic" data-act="bup" data-id="${b.id}" title="Subir">↑</button>
         <button class="ic" data-act="bdown" data-id="${b.id}" title="Bajar">↓</button>
         <button class="ic" data-act="bfold" data-id="${b.id}" title="Plegar">${UI.closed['b'+b.id] ? '+' : '−'}</button>
@@ -675,6 +687,7 @@ function renderPanel() {
           <label><input type="checkbox" data-b="${b.id}" data-f="numbered" ${b.numbered ? 'checked' : ''}> numerado</label>
           <label><input type="checkbox" data-b="${b.id}" data-f="cal" ${!b.noCal ? 'checked' : ''}> en calendario</label>
           ${b.manual != null ? `<span class="flag">✎ texto editado a mano</span><button class="btn sm" data-act="reauto" data-id="${b.id}">↺ texto automático</button>` : '<span>texto automático</span>'}
+          ${hasManPrice(b, p) ? `<span class="flag">✎ precio a mano</span><button class="btn sm" data-act="bunman" data-id="${b.id}">↺ precio calculado</button>` : ''}
           <span style="flex:1"></span>
           <button class="ic" data-act="bsave" data-id="${b.id}" title="Guardar en biblioteca">guardar en biblioteca</button>
           <button class="ic" data-act="bdup" data-id="${b.id}">duplicar</button>
@@ -711,6 +724,7 @@ function renderPanel() {
         <span class="seg"><button data-act="cur" data-v="USD" class="${p.currency==='USD'?'on':''}">USD</button><button data-act="cur" data-v="ARS" class="${p.currency==='ARS'?'on':''}">ARS</button></span></div>
       <div class="row"><label>Dólar BNA venta</label>$<input type="number" min="0" step="any" style="width:90px" data-k="rate" value="${p.rate || ''}" placeholder="0"><span class="mut">ARS por USD (del día)</span></div>
       <div class="row"><label>Precio por bloque</label><input type="checkbox" data-k="showBlockPrices" ${p.showBlockPrices ? 'checked' : ''}><span class="mut">mostrar en el PDF (si no, solo total)</span></div>
+      <p class="hint">Los precios por bloque y el total se pueden escribir a mano directo en la hoja: clic sobre el número. Si lo borrás, vuelve al calculado.</p>
       <p class="hint">Las tarifas se cargan en USD. Si elegís ARS, el PDF muestra el total convertido con el dólar que cargues.</p>
     `) +
     sec('bloques', 'BLOQUES Y VARIABLES', blocks + `
@@ -763,7 +777,8 @@ function renderTotals() {
     ${t.disc ? `<div class="trow"><span>Descuento</span><span>−${usd(t.disc)}</span></div>` : ''}
     ${t.sur ? `<div class="trow"><span>Recargo</span><span>+${usd(t.sur)}</span></div>` : ''}
     ${t.iva ? `<div class="trow"><span>IVA</span><span>+${usd(t.iva)}</span></div>` : ''}
-    <div class="trow big"><span>TOTAL ${p.currency}</span><span>${money(t.out, p.currency)}</span></div>
+    <div class="trow big"><span>TOTAL ${p.currency}${t.manual ? ' <span style="font-size:11px" class="red">✎ a mano</span>' : ''}</span><span>${money(t.out, p.currency)}</span></div>
+    ${t.manual ? `<div class="trow"><span>calculado: ${money(t.auto, p.currency)}</span><button class="btn sm" data-act="unman">↺ usar calculado</button></div>` : ''}
     ${p.currency === 'ARS' && !(p.rate > 0) ? '<div class="warn">Cargá el valor del dólar para ver el total en pesos.</div>' : ''}
     ${p.rentals.some(r => r.cur === 'ARS') && p.rentOn && !(p.rate > 0) ? '<div class="warn">Hay equipos en ARS: cargá el dólar para sumarlos.</div>' : ''}
     <div class="tact">
@@ -778,7 +793,7 @@ function renderTotals() {
 function softUpdate() {
   const p = P();
   p.blocks.forEach(b => {
-    const el = document.getElementById('bt-' + b.id); if (el) el.textContent = 'u$' + Math.round(blockTotal(b)).toLocaleString('es-AR');
+    const el = document.getElementById('bt-' + b.id); if (el && !hasManPrice(b, p)) el.textContent = 'u$' + Math.round(blockTotal(b)).toLocaleString('es-AR');
     b.items.forEach(it => { const s = document.getElementById('st-' + it.id); if (s) s.textContent = 'u$' + Math.round(itemTotal(it)).toLocaleString('es-AR'); });
   });
   renderSheet(); renderTotals();
@@ -810,7 +825,7 @@ function renderSheet() {
     const num = b.numbered ? `${NUM[i++] || i}. ` : '';
     const title = b.numbered ? b.title : b.title.toUpperCase();
     return `<div class="pblock">
-      <h3><span class="pt">${num}<span contenteditable data-sbt="${b.id}">${esc(title)}</span></span>${p.showBlockPrices ? `<span class="pp">${conv(blockTotal(b))}</span>` : ''}</h3>
+      <h3><span class="pt">${num}<span contenteditable data-sbt="${b.id}">${esc(title)}</span></span>${p.showBlockPrices ? `<span class="pp ${hasManPrice(b, p) ? 'man' : ''}" contenteditable data-man="b:${b.id}" title="Clic para escribir el precio a mano (vacío = calculado)">${money(blockOut(b, p, t.k), cur)}</span>` : ''}</h3>
       <div class="ptext" contenteditable data-sb="${b.id}">${esc(blockText(b))}</div>
     </div>`;
   }).join('');
@@ -837,7 +852,7 @@ function renderSheet() {
       ${rent}
       ${p.conditions.some(c => c.on) ? `<div class="pblock"><h3>CONSIDERACIONES</h3>${p.conditions.filter(c => c.on).map(c => `<div class="ptext" contenteditable data-sc="${c.id}">${esc(c.text)}</div>`).join('')}</div>` : ''}
       ${adj}
-      <div class="ptotal leader"><span>Total</span><span class="d"></span><span>${money(t.out, cur)}</span></div>
+      <div class="ptotal leader"><span>Total</span><span class="d"></span><span class="${t.manual ? 'man' : ''}" contenteditable data-man="total" title="Clic para escribir el total a mano (vacío = calculado)">${money(t.out, cur)}</span></div>
       <div class="pblock ppay"><h3>CONDICIONES DE PAGO</h3>${ce('payment', p.payment, 'ptext', 'Condiciones de pago')}</div>
       ${ce('note', p.note, 'pnote', 'Nota')}
     </td></tr></tbody>
@@ -860,6 +875,18 @@ function renderSheet() {
     save();
   });
   v.addEventListener('focusout', e => {
+    const m = e.target.dataset && e.target.dataset.man;
+    if (m) {
+      const p = P(), val = parseMoney(e.target.innerText);
+      if (m === 'total') {
+        const auto = totals(p).auto;
+        if (val == null || Math.round(val) === Math.round(auto)) { p.manTotal = null; } else { p.manTotal = val; p.manTotalCur = p.currency; }
+      } else {
+        const b = p.blocks.find(x => x.id === m.slice(2)); const k = totals(p).k;
+        if (b) { if (val == null || Math.round(val) === Math.round(blockTotal(b) * k)) b.manPrice = null; else { b.manPrice = val; b.manCur = p.currency; } }
+      }
+      save(true); renderTotals();
+    }
     if (!e.target.isContentEditable) return;
     setTimeout(() => { if (!v.contains(document.activeElement) || !document.activeElement.isContentEditable) { renderTabs(); if (UI.view === 'budget') { renderPanel(); renderSheet(); } else { renderGanttPanel(); renderGantt(); } } }, 0);
   });
@@ -870,6 +897,7 @@ function renderSheet() {
   });
   v.addEventListener('keydown', e => {
     const el = e.target.closest('[contenteditable]');
+    if (el && e.key === 'Enter' && el.dataset.man) { e.preventDefault(); el.blur(); return; }
     if (el && e.key === 'Enter' && ['client','location','title','subtitle'].includes(el.dataset.sf || '') || (el && el.dataset.sbt && e.key === 'Enter')) { e.preventDefault(); el.blur(); }
   });
   v.addEventListener('click', e => {
@@ -968,6 +996,7 @@ panel.addEventListener('click', e => {
                     if (ex >= 0 && confirm(`Ya existe "${c.title}" en la biblioteca. ¿Reemplazarlo?`)) S.lib.blocks[ex] = c; else if (ex < 0) S.lib.blocks.push(c); else return;
                     toast('Bloque guardado en biblioteca'); break; }
     case 'reauto': b.manual = null; break;
+    case 'bunman': b.manPrice = null; break;
     case 'txt':   UI.openTxt[id] = !UI.openTxt[id]; break;
     case 'delitem': toast('Variable eliminada', true); { const bb = p.blocks.find(x => x.id === a.dataset.b); bb.items = bb.items.filter(i => i.id !== id); break; }
     case 'condadd': p.conditions.push({id:uid(), text:'Nueva consideración', on:true}); break;
@@ -1010,6 +1039,7 @@ panel.addEventListener('click', e => {
 $('#totals').addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const p = P();
+  if (a.dataset.act === 'unman') { p.manTotal = null; save(true); renderSheet(); renderTotals(); return; }
   if (a.dataset.act === 'pdf') exportPDF();
   if (a.dataset.act === 'savejson') downloadJSON({type:'claustro-presupuesto', version:1, project:p}, fileBase(p) + '.json');
   if (a.dataset.act === 'loadjson') $('#file').click();
